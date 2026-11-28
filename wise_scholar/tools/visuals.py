@@ -1,7 +1,7 @@
 import asyncio
 from contextlib import suppress
 
-from .. import art, board, db, diagrams, figcheck, figures, plots, widgets, wiseboard
+from .. import art, board, db, diagrams, figcheck, figures, models, plots, widgets, wiseboard
 from ..tutor import _show, calling_turn, mcp, pretest_blocker
 
 
@@ -448,3 +448,34 @@ async def add_widget(lesson_id: int, title: str, spec: dict, alt: str, teaches: 
     block = db.add_block(lesson_id, "widget", title, {"spec": spec, "widget": resolved, "alt": alt.strip(), "teaches": purpose})
     _show(lesson, block)
     return f"shown as widget {block['id']}"
+
+
+@mcp.tool()
+async def add_model(lesson_id: int, file: str, caption: str, alt: str, parts: dict[str, str], teaches: figures.Teaches) -> str:
+    """Show a 3D model the learner turns, takes apart and cuts open: a .glb in the course workspace, made by a
+    program there (an OCCT or CadQuery export, a mesh the learner's own pipeline wrote). Use it only when the idea is
+    in the shape's three dimensions (how surfaces meet, what hides behind what, a part's place in an assembly); a
+    flat section or a schematic is a figure.
+
+    file: the .glb's path in the workspace, up to 20 MB; the server keeps a copy, so later runs do not change it.
+    parts: {node name in the file: label} for the 1 to 40 parts the lesson talks about, labels in the course's
+    language; the learner picks a part to highlight it. Name nodes in the program that writes the file.
+    caption, alt and teaches as for add_figure: notice says which part to pick or which view (exploded, cut) shows
+    the claim.
+    """
+    lesson = db.lesson(lesson_id)
+    if not lesson:
+        return f"error: no lesson with id {lesson_id}"
+    if not alt.strip():
+        return "error: alt text is required"
+    if problem := pretest_blocker(lesson):
+        return f"refused: {problem}"
+    try:
+        purpose = figures.teaching(teaches)
+        raw, names = models.load(db.workspace(lesson["slug"]), file)
+        shown = models.parts(names, parts)
+    except ValueError as e:
+        return f"error: {e}"
+    block = db.add_block(lesson_id, "model", caption, {"url": models.store(raw), "parts": shown, "alt": alt.strip(), "teaches": purpose})
+    _show(lesson, block)
+    return f"shown as model {block['id']}"

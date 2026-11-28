@@ -18,6 +18,7 @@ dependencies = [
     "language-data>=1.4.0",
     "mcp>=2.3.0",
     "pillow>=13.0.0",
+    "pygltflib>=1.16.5",
     "pymupdf>=2.0",
     "python-multipart>=0.0.32",
     "pywebpush>=2.5.0",

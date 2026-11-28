@@ -8,7 +8,7 @@ from fastapi import HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 
 from .. import app as core
-from .. import db, handwork, hub, speech
+from .. import db, handwork, hub, models, speech
 from ..app import CLIP_LIMIT, _add_photo, _handwork_block, _pending_photos, _profile, app, log
 
 
@@ -29,6 +29,14 @@ def figure_svg(block_id: int) -> Response:
     if not block or block["kind"] != "figure":
         raise HTTPException(404, "no such figure")
     return Response(block["data"]["svg"], media_type="image/svg+xml")
+
+
+@app.get("/api/models/{digest}.glb")
+def model_glb(digest: str) -> FileResponse:
+    path = models.path(digest)
+    if not models.DIGEST.fullmatch(digest) or not path.exists():
+        raise HTTPException(404, "no such model")
+    return FileResponse(path, media_type="model/gltf-binary")
 
 
 @app.get("/api/audio/podcasts/{name}")
