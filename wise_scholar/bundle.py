@@ -779,11 +779,22 @@ def _add_content(course_id: int, manifest: Manifest, assets: dict[str, bytes], u
     _point_variants(course_id, manifest, variants)
 
 
+def _element(ref: str) -> str:
+    return unquote(ref).split(".", 1)[0]
+
+
 def _named(ref: str) -> str | None:
     """The element a board link's part names, when its author named it: an unnamed one (`#eq2`) may be another
     element on the board that shipped, drawn without the answers."""
-    element = unquote(ref).split(".", 1)[0]
+    element = _element(ref)
     return element if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", element) else None
+
+
+def _rewrite(blocks: list[tuple[int, str]], point, pin) -> None:
+    """Each block's text with its board links passed through point and its plot links through pin, saved when changed."""
+    for i, markdown in blocks:
+        if (linked := _PLOT_LINK.sub(pin, _BOARD_LINK.sub(point, markdown))) != markdown:
+            db.conn.execute("UPDATE blocks SET markdown = ? WHERE id = ?", (linked, i))
 
 
 def _relink(blocks: list[tuple[int, str, str, dict]]) -> None:
@@ -809,9 +820,28 @@ def _relink(blocks: list[tuple[int, str, str, dict]]) -> None:
     def pin(m: re.Match) -> str:
         return f"{m[1]}{ranked[int(m[2])]}{m[3]}" if int(m[2]) in ranked else m[0]
 
-    for i, _, markdown, _ in blocks:
-        if (linked := _PLOT_LINK.sub(pin, _BOARD_LINK.sub(point, markdown))) != markdown:
-            db.conn.execute("UPDATE blocks SET markdown = ? WHERE id = ?", (linked, i))
+    _rewrite([(i, markdown) for i, _, markdown, _ in blocks], point, pin)
+
+
+def relink_copy(course_id: int, block_map: dict[int, int]) -> None:
+    """Point a copied course's links to boards and plots at the copy's blocks, by the map of old to new block ids, across
+    its lessons. A board link moves only when the copied board holds the element it names: a copy may hold the board
+    without its answers. A link to a block the copy left out stays as it was."""
+    blocks = db.rows("SELECT b.id, b.kind, b.markdown, b.data FROM blocks b JOIN lessons l ON l.id = b.lesson_id WHERE l.course_id = ?", course_id)
+    elements = {}
+    for r in blocks:
+        doc = json.loads(r["data"] or "{}").get("doc") if r["kind"] == "board" else None
+        if isinstance(doc, dict) and isinstance(doc.get("elements"), list):
+            elements[r["id"]] = {e.get("id") for e in doc["elements"] if isinstance(e, dict)}
+
+    def point(m: re.Match) -> str:
+        new = block_map.get(int(m[1]))
+        return f"(#board-{new}-{m[2]}" if _element(m[2]) in elements.get(new, ()) else m[0]
+
+    def pin(m: re.Match) -> str:
+        return f"{m[1]}{new}{m[3]}" if (new := block_map.get(int(m[2]))) else m[0]
+
+    _rewrite([(r["id"], r["markdown"]) for r in blocks], point, pin)
 
 
 def _point_variants(course_id: int, manifest: Manifest, variants: dict[int, str | None]) -> None:

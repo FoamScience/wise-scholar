@@ -111,3 +111,63 @@ def test_a_copied_placement_from_cards_marks_the_copys_own_units():
     known = {r["id"] for r in db.rows("SELECT id FROM concepts WHERE known = 1")}
     assert [u in known for u in units + own] == [False, False, True, False]
     assert [b["data"].get("unit") for b in db.blocks(lesson["id"])] == [own[0], None]
+
+
+def _board_doc(*ids: str) -> dict:
+    return {"schema": 2, "page": [1600, 1000], "pages": 1, "elements": [{"id": i, "kind": "eq", "page": 0, "alt": "x=1"} for i in ids]}
+
+
+def _linked(mode: str, topic: str) -> tuple[int, dict[str, int]]:
+    """A course in the mode whose first lesson holds a board answered on #eq2 and `answer`, a plot, a board with no data
+    and a podcast (which no copy takes), and whose second lesson links the first's board and plot; returns the course and
+    the blocks by name."""
+    who = db.conn.execute("INSERT INTO profiles (name) VALUES (?)", (f"Link copier {mode}",)).lastrowid
+    course = db.create_course(topic, who)["id"]
+    db.conn.execute("UPDATE courses SET mode = ? WHERE id = ?", (mode, course))
+    db.set_concepts(course, [{"title": "Squares", "concepts": ["Pythagoras", "Triples"], "known": []}])
+    first, second = (db.create_lesson(course, c["title"], "lesson", c["id"]) for c in db.concepts(course)[:2])
+    b = {"prose": db.add_block(first, "prose", "", {})["id"]}
+    answered = {"script": 'board "B"\n', "doc": _board_doc("sum", "#eq1", "#eq2", "answer"),
+                "unanswered": {"script": 'board "B"\n', "doc": _board_doc("sum", "#eq1")}}
+    b["board"] = db.add_block(first, "board", "", answered)["id"]
+    b["plot"] = db.add_block(first, "plot", "", {"spec": {}, "alt": "a curve"})["id"]
+    b["empty"] = db.add_block(first, "board", "", {})["id"]
+    b["podcast"] = db.add_block(first, "podcast", "", {})["id"]
+    b["later"] = db.add_block(second, "prose", f"[the sum again](#board-{b['board']}-sum) by [the peak](#plot-{b['plot']}-x=1).", {})["id"]
+    db.conn.execute("UPDATE blocks SET markdown = ? WHERE id = ?", (_links(b), b["prose"]))
+    return course, b
+
+
+def _links(b: dict[str, int]) -> str:
+    return (f"[the sum](#board-{b['board']}-sum.sq), [the first](#board-{b['board']}-%23eq1), [the answer](#board-{b['board']}-%23eq2), "
+            f"[the result](#board-{b['board']}-answer), [the peak](#plot-{b['plot']}-x=3.2), [blank](#board-{b['empty']}-sum), "
+            f"[the episode](#plot-{b['podcast']}-x=1), [elsewhere](#board-{10**9}-sum).")
+
+
+def _copied(copy: int) -> dict[str, int]:
+    """The copy's blocks, named as the original's are in _linked."""
+    rows = db.rows("SELECT b.id, b.kind FROM blocks b JOIN lessons l ON l.id = b.lesson_id WHERE l.course_id = ? ORDER BY l.id, b.position", copy)
+    prose, later = (r["id"] for r in rows if r["kind"] == "prose")
+    board, empty = (r["id"] for r in rows if r["kind"] == "board")
+    return {"prose": prose, "later": later, "board": board, "empty": empty, "plot": next(r["id"] for r in rows if r["kind"] == "plot")}
+
+
+def _text(block: int) -> str:
+    return db.row("SELECT markdown FROM blocks WHERE id = ?", block)["markdown"]
+
+
+def test_a_copy_points_the_links_to_its_boards_and_plots_at_its_own_blocks_across_its_lessons():
+    course, old = _linked("teacher", "Links copied prepared")
+    new = _copied(db.copy_course(course, "Links copied prepared (2)")["id"])
+    assert new["board"] != old["board"] and new["plot"] != old["plot"]
+    assert _text(new["prose"]) == _links(new | {"podcast": old["podcast"]}).replace(f"#board-{new['empty']}-", f"#board-{old['empty']}-")
+    assert _text(new["later"]) == f"[the sum again](#board-{new['board']}-sum) by [the peak](#plot-{new['plot']}-x=1)."
+
+
+def test_a_copy_without_the_answers_keeps_a_link_to_a_part_its_board_does_not_hold():
+    course, old = _linked("learner", "Links copied learned")
+    new = _copied(db.copy_course(course, "Links copied learned (2)")["id"])
+    text = _text(new["prose"])
+    assert f"(#board-{new['board']}-sum.sq)" in text and f"(#board-{new['board']}-%23eq1)" in text
+    assert f"(#board-{old['board']}-%23eq2)" in text and f"(#board-{old['board']}-answer)" in text  # drawn without the answers
+    assert f"(#plot-{new['plot']}-x=3.2)" in text

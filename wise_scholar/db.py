@@ -942,6 +942,8 @@ def _copy_blocks(old_lesson: int, lesson_id: int, concept_map: dict[int, int], c
 
 
 def _copy_lessons(course_id: int, new_id: int, concept_map: dict[int, int], card_map: dict[int, int], authored: bool) -> None:
+    from . import bundle  # it reads this module
+
     block_map = {}
     for lesson_row in rows("SELECT * FROM lessons WHERE course_id = ? ORDER BY id", course_id):
         if lesson_row["concept_id"] and lesson_row["concept_id"] not in concept_map:
@@ -958,6 +960,7 @@ def _copy_lessons(course_id: int, new_id: int, concept_map: dict[int, int], card
     for v in variants(course_id):
         if v["id"] in block_map and v["original"] in block_map:
             set_original(block_map[v["id"]], block_map[v["original"]])
+    bundle.relink_copy(new_id, block_map)
 
 
 def _copy_sources(course_id: int, new_id: int) -> dict[int, int]:
