@@ -8,7 +8,7 @@ from fastapi import HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 
 from .. import app as core
-from .. import db, handwork, hub, models, speech
+from .. import db, handwork, hub, model_snapshot, models, speech
 from ..app import CLIP_LIMIT, _add_photo, _handwork_block, _pending_photos, _profile, app, log
 
 
@@ -37,6 +37,14 @@ def model_glb(digest: str) -> FileResponse:
     if not models.DIGEST.fullmatch(digest) or not path.exists():
         raise HTTPException(404, "no such model")
     return FileResponse(path, media_type="model/gltf-binary")
+
+
+@app.get("/api/models/{digest}.png")
+async def model_png(digest: str) -> FileResponse:
+    path = await model_snapshot.picture(f"/api/models/{digest}.glb") if models.DIGEST.fullmatch(digest) else None
+    if path is None:
+        raise HTTPException(404, "no picture of this model")
+    return FileResponse(path, media_type="image/png")
 
 
 @app.get("/api/audio/podcasts/{name}")

@@ -15,6 +15,8 @@ export default defineConfig({
     // Mermaid's lazy layout engines (elk, cytoscape) are larger than the default limit and load only when a diagram needs them
     chunkSizeWarningLimit: 1500,
     rolldownOptions: {
+      // the server photographs a model on snapshot.html for the book, hand-outs and the Obsidian export
+      input: { index: fileURLToPath(new URL('./index.html', import.meta.url)), snapshot: fileURLToPath(new URL('./snapshot.html', import.meta.url)) },
       output: {
         // libraries loaded up front get chunks of their own, so an update re-downloads only the app's code;
         // each group takes its dependencies along

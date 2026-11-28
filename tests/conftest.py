@@ -33,3 +33,20 @@ def hints(monkeypatch):
     from wise_scholar import challenge
 
     monkeypatch.setattr(challenge, "HINTS", True)
+
+
+@pytest.fixture(autouse=True)
+def model_drawing(monkeypatch):
+    """A model's snapshot drawn by a stub, so no test starts a browser; a test of the real drawing puts it back."""
+    import io
+
+    from PIL import Image
+
+    from wise_scholar import model_snapshot
+
+    async def drawn(digest: str) -> bytes:
+        out = io.BytesIO()
+        Image.new("RGB", (4, 3), "teal").save(out, "PNG")
+        return out.getvalue()
+
+    monkeypatch.setattr(model_snapshot, "_draw", drawn)

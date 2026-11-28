@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 
-from . import art, bundle, challenge, cleanup, db, diagrams, handwork, hub, quiz, remind, resources, sandbox, speech, tutor, vault, vocab, widgets, wiseboard
+from . import art, bundle, challenge, cleanup, db, diagrams, handwork, hub, model_snapshot, quiz, remind, resources, sandbox, speech, tutor, vault, vocab, widgets, wiseboard
 from .tools import course_plan as plan_tools, lesson_flow as flow_tools, quizzes as quiz_tools, side_turns as side_tools
 from .backends import BACKEND, MCP_SECRET, agy, api, claude, opencode
 from .playbooks import PLAYBOOKS, describe
@@ -66,6 +66,8 @@ async def lifespan(app: FastAPI):
         log.warning("no user systemd, and this server's cgroups do not cap memory with swap off and tasks (or choom is missing): sandboxed commands run without memory and task limits")
     elif sandbox.COMMANDS and sandbox.limits() == "shared":
         log.info("no user systemd: sandboxed commands share this server's memory and task limits, and the kernel stops them first when memory runs out")
+    if not model_snapshot.PAGE.exists():
+        log.info("no web/dist/snapshot.html: 3D models get no picture in the book, hand-outs and Obsidian export until the web app is built")
     async with tutor.mcp.session_manager.run():
         await backend.start()
         sweeper = asyncio.create_task(cleanup.forever(_busy))

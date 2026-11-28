@@ -15,6 +15,7 @@ import { Credits, Drawing, Limits } from './Figure'
 import { BoardSteps } from './Board'
 import { WidgetCard } from './Widget'
 import type { FigureData } from './Figure'
+import type { ModelData } from './Model'
 import { Comparison, Helper, HintList, Ladder } from './Ladder'
 import { day, lookup, percent } from './i18n'
 import { TIER_WORDS } from './Language'
@@ -194,6 +195,7 @@ const BOOK_BLOCKS: Record<string, (props: BlockProps) => ReactNode> = {
   vocab: ({ block }) => <VocabBlock block={block} />,
   podcast: ({ block }) => <PodcastBlock block={block} />,
   figure: ({ block, sketched }) => <FigureBlock block={block} sketched={sketched} />,
+  model: ({ block }) => <ModelBlock block={block} />,
   placement: ({ block }) => (
     <PlacementCard level={(block.data as { level: string }).level} text={block.markdown} areas={(block.data as { areas?: Area[] }).areas} />
   ),
@@ -331,6 +333,24 @@ function FigureBlock({ block, sketched }: { block: Block; sketched: boolean }) {
       {block.markdown && <div className="text-sm text-muted-foreground"><InlineMarkdown>{block.markdown}</InlineMarkdown></div>}
       <Limits teaches={d.teaches} />
       <Credits credits={d.credits} />
+    </Card>
+  )
+}
+
+/** A 3D model on paper: the picture the server took when it was shown, or its alt text when there is none. */
+function ModelBlock({ block }: { block: Block }) {
+  const { t } = useTranslation()
+  const d = block.data as ModelData
+  const [missing, setMissing] = useState(false)
+  return (
+    <Card label={t('block.model')} className="figure" avoid>
+      {missing ? (
+        <p dir="auto">{d.alt}</p>
+      ) : (
+        <img className="model-snapshot block h-auto w-full max-w-[720px]" src={d.url.replace(/\.glb$/, '.png')} alt={d.alt} onError={() => setMissing(true)} />
+      )}
+      {block.markdown && <div className="text-sm text-muted-foreground"><InlineMarkdown>{block.markdown}</InlineMarkdown></div>}
+      <Limits teaches={d.teaches} />
     </Card>
   )
 }

@@ -11,12 +11,14 @@ from .backends import PORT
 log = logging.getLogger(__name__)
 
 # The cover appears once the course, its notebook and its exercise files are loaded; then every diagram
-# has drawn (a failed one is replaced by its error) and every plot has drawn or reported its error.
+# has drawn (a failed one is replaced by its error), every plot has drawn or reported its error, and every model's
+# picture has loaded or failed.
 READY = """() =>
   document.querySelector('.book-cover') !== null &&
   [...document.querySelectorAll('.book .mermaid')].every((e) => e.childElementCount > 0) &&
   [...document.querySelectorAll('.book .plot-box')].every(
-    (e) => e.childElementCount > 0 || e.parentElement.querySelector('.error'))
+    (e) => e.childElementCount > 0 || e.parentElement.querySelector('.error')) &&
+  [...document.querySelectorAll('.book img.model-snapshot')].every((e) => e.complete)
 """
 
 # One browser at a time: each export starts a Chromium of its own.
@@ -53,17 +55,17 @@ def lock(pdf: bytes) -> bytes:
     return out.getvalue()
 
 
-async def launch(chromium):
+async def launch(chromium, **options):
     from playwright.async_api import Error
 
     try:
-        return await chromium.launch()
+        return await chromium.launch(**options)
     except Error as e:
         if "Executable doesn't exist" not in str(e):
             raise
     try:
         # No Chromium from `make pdf`: an installed Chrome prints the same.
-        return await chromium.launch(channel="chrome")
+        return await chromium.launch(channel="chrome", **options)
     except Error:
         raise NoBrowser from None
 
