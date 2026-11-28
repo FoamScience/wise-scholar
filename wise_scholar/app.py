@@ -589,6 +589,9 @@ async def _converse(lesson: dict, line: str, token: str, quiet: bool, turn: dict
             turn["reply"] = ""
             tutor.reopen_turn(lesson_id)
             await _converse_in(db.lesson(lesson_id) or lesson, line, token, quiet, turn, False, str(uuid.uuid4()))
+            if turn["final"].get("fresh"):
+                # the retry made the bad call too; resuming its session would teach the tutor the tool is gone
+                db.conn.execute("UPDATE lessons SET session_started = 0 WHERE id = ?", (lesson_id,))
 
 
 async def _converse_in(lesson: dict, line: str, token: str, quiet: bool, turn: dict, resume: bool, session_id: str) -> None:
