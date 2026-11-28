@@ -577,6 +577,7 @@ async def _converse(lesson: dict, line: str, token: str, quiet: bool, turn: dict
             log.warning("lesson %s: %s; the turn goes again in a fresh session", lesson_id, turn["final"]["error"])
             _told.pop(lesson_id, None)
             turn["reply"] = ""
+            tutor.reopen_turn(lesson_id)
             await _converse_in(db.lesson(lesson_id) or lesson, line, token, quiet, turn, False, str(uuid.uuid4()))
 
 
