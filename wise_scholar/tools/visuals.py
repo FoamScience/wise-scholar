@@ -1,7 +1,7 @@
 import asyncio
 from contextlib import suppress
 
-from .. import art, board, db, diagrams, figcheck, figures, models, plots, widgets, wiseboard
+from .. import art, board, db, diagrams, figcheck, figures, models, plots, sandbox, widgets, wiseboard
 from ..tutor import _show, calling_turn, mcp, pretest_blocker
 
 
@@ -450,12 +450,30 @@ async def add_widget(lesson_id: int, title: str, spec: dict, alt: str, teaches: 
     return f"shown as widget {block['id']}"
 
 
-@mcp.tool()
+# How the guide's step 3 fetches a recipe's dependencies, with ask_network or without it.
+FETCH = {
+    True: "Its dependencies are fetched once: ask_network with `uv run <file> <out>.glb`; later runs are run_command with\n"
+    "   the same line and need no network.",
+    False: "There is no ask_network on this server: run_command `uv run <file> <out>.glb`. It runs only when commands\n"
+    "   reach the internet here or uv's cache already holds the dependencies; when uv cannot fetch them, no model can be\n"
+    "   made on this server and the shape is drawn as a figure instead.",
+}
+
+
+async def model_help(recipe: str = "") -> str:
+    """How to make the .glb for add_model, to read before writing one: the guide, or the program of one recipe
+    (cadquery, ocp, mesh, field) that writes a GLB with named nodes."""
+    try:
+        return models.help_text(recipe.strip()).replace("{fetch}", FETCH[sandbox.networked()])
+    except ValueError as e:
+        return f"error: {e}"
+
+
 async def add_model(lesson_id: int, file: str, caption: str, alt: str, parts: dict[str, str], teaches: figures.Teaches) -> str:
     """Show a 3D model the learner turns, takes apart and cuts open: a .glb in the course workspace, made by a
-    program there (an OCCT or CadQuery export, a mesh the learner's own pipeline wrote). Use it only when the idea is
-    in the shape's three dimensions (how surfaces meet, what hides behind what, a part's place in an assembly); a
-    flat section or a schematic is a figure.
+    program there (an OCCT or CadQuery export, a mesh the learner's own pipeline wrote; read model_help first). Use
+    it only when the idea is in the shape's three dimensions (how surfaces meet, what hides behind what, a part's
+    place in an assembly); a flat section or a schematic is a figure.
 
     file: the .glb's path in the workspace, up to 20 MB; the server keeps a copy, so later runs do not change it.
     parts: {node name in the file: label} for the 1 to 40 parts the lesson talks about, labels in the course's
@@ -479,3 +497,9 @@ async def add_model(lesson_id: int, file: str, caption: str, alt: str, parts: di
     block = db.add_block(lesson_id, "model", caption, {"url": models.store(raw), "parts": shown, "alt": alt.strip(), "teaches": purpose})
     _show(lesson, block)
     return f"shown as model {block['id']}"
+
+
+# A model is written by a program in the course workspace, so a server that runs no code offers neither tool.
+if sandbox.commands():
+    for _tool in (model_help, add_model):
+        mcp.tool()(_tool)
