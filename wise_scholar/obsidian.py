@@ -9,8 +9,9 @@ import re
 import time
 import zipfile
 from datetime import datetime, timezone
+from pathlib import Path
 
-from . import course_files, db, figures, quiz, widgets, wiseboard
+from . import course_files, db, figures, model_snapshot, quiz, widgets, wiseboard
 
 log = logging.getLogger("wise_scholar.obsidian")
 
@@ -323,6 +324,7 @@ class Vault:
         render = {
             "figure": self._figure_text, "plot": self._plot_text, "widget": self._widget_block, "board": self._board_text, "reading": self._reading_text,
             "question": self._question_text, "placement": self._placement_text, "done": self._done_text, "podcast": self._podcast_text,
+            "model": self._model_text,
         }.get(kind)
         return render(block) if render else block["markdown"] + "\n"
 
@@ -342,6 +344,21 @@ class Vault:
             self.files[path] = svg.encode()
             embeds += f"![[{path}]]\n"
         return embeds + (f"*{block['markdown']}*\n" if block["markdown"] else "") + credits
+
+    def _model_text(self, block: dict) -> str:
+        """A 3D model as its picture; its alt text when it could not be drawn."""
+        d = block["data"]
+        picture = model_snapshot.path(Path(d["url"]).stem)
+        caption = " ".join(block["markdown"].split()) if self.inline else block["markdown"]
+        if not picture.exists():
+            shown = f"{_plain(' '.join(d.get('alt', '').split()))}\n"
+        elif self.inline:
+            shown = f"![{_alt(d.get('alt', ''))}](data:image/png;base64,{base64.b64encode(picture.read_bytes()).decode()})\n"
+        else:
+            path = f"{self.root}/attachments/model-{block['id']}.png"
+            self.files[path] = picture.read_bytes()
+            shown = f"![[{path}]]\n"
+        return shown + (f"*{caption}*\n" if caption else "") + self._limits(d)
 
     def _plot_text(self, block: dict) -> str:
         d = block["data"]

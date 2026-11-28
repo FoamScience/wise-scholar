@@ -1,7 +1,10 @@
 import asyncio
 from contextlib import suppress
+from pathlib import Path
 
-from .. import art, board, db, diagrams, figcheck, figures, models, plots, sandbox, widgets, wiseboard
+from mcp.server.mcpserver.utilities.types import Image
+
+from .. import art, board, db, diagrams, figcheck, figures, model_snapshot, models, plots, sandbox, widgets, wiseboard
 from ..tutor import _show, calling_turn, mcp, pretest_blocker
 
 
@@ -496,6 +499,11 @@ async def add_model(lesson_id: int, file: str, caption: str, alt: str, parts: di
         return f"error: {e}"
     block = db.add_block(lesson_id, "model", caption, {"url": models.store(raw), "parts": shown, "alt": alt.strip(), "teaches": purpose})
     _show(lesson, block)
+    if not await model_snapshot.render(block["data"]["url"]):
+        return (
+            f"shown as model {block['id']}; no picture of it could be drawn, so the book, hand-outs and Obsidian export "
+            "print its alt text in its place: when the alt text does not say alone what the model shows, say it in the lesson text"
+        )
     return f"shown as model {block['id']}"
 
 
@@ -503,3 +511,16 @@ async def add_model(lesson_id: int, file: str, caption: str, alt: str, parts: di
 if sandbox.commands():
     for _tool in (model_help, add_model):
         mcp.tool()(_tool)
+
+
+@mcp.tool()
+async def view_model(block_id: int) -> list[str | Image]:
+    """See the picture of a 3D model block that the book, hand-outs and the Obsidian export print in its place: the
+    model whole, from the angle the learner first sees it. Check that it shows what the caption and alt text say."""
+    block = db.block(block_id)
+    if not block or block["kind"] != "model":
+        return [f"error: no model with id {block_id}"]
+    picture = await model_snapshot.picture(block["data"]["url"])
+    if picture is None:
+        return ["error: this model could not be drawn as a picture; the book and hand-outs print its alt text"]
+    return [f"Model {block_id} as printed: {block['markdown']}", Image(path=picture)]
