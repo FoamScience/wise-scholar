@@ -2,6 +2,7 @@ import os
 import tempfile
 
 import pytest
+from fastapi import BackgroundTasks
 
 os.environ.setdefault("WISE_SCHOLAR_DB", os.path.join(tempfile.mkdtemp(), "test.db"))
 
@@ -339,7 +340,7 @@ def replayed(course: int, shelf) -> int:
     v = sharing_routes.publish_version(course, sharing_routes.Publish())
     reader = db.conn.execute("INSERT INTO profiles (name) VALUES (?)", (f"{db.course(course)['topic']} reader",)).lastrowid
     data = (shelf / "versions" / f"{v['hash']}.zip").read_bytes()
-    return asyncio.run(sharing_routes.import_course(reader, UploadFile(io.BytesIO(data), filename="x.zip")))["id"]
+    return asyncio.run(sharing_routes.import_course(reader, UploadFile(io.BytesIO(data), filename="x.zip"), BackgroundTasks()))["id"]
 
 
 def checks(course: int) -> dict[str, int]:

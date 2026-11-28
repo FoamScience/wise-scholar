@@ -7,11 +7,13 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from fastapi import HTTPException, UploadFile
+from fastapi import BackgroundTasks, HTTPException, UploadFile
+from fastapi.testclient import TestClient
 from test_bundle import places  # noqa: F401
 from test_model_blocks import glb
 
-from wise_scholar import app, bundle, db, figures, models, tutor
+from wise_scholar import app, bundle, db, figures, handout, hub, model_snapshot, models, tutor
+from wise_scholar.routes import media
 from wise_scholar.routes import sharing as sharing_routes
 from wise_scholar.tools import lesson_flow
 
@@ -49,7 +51,7 @@ def _modelled(raw: bytes) -> tuple[int, dict[str, int]]:
 
 def _import(data: bytes) -> int:
     reader = db.conn.execute("INSERT INTO profiles (name) VALUES (?)", (f"Model reader {uuid.uuid4().hex[:6]}",)).lastrowid
-    return asyncio.run(sharing_routes.import_course(reader, UploadFile(io.BytesIO(data), filename="x.zip")))["id"]
+    return asyncio.run(sharing_routes.import_course(reader, UploadFile(io.BytesIO(data), filename="x.zip"), BackgroundTasks()))["id"]
 
 
 def _models(course: int) -> dict[str, dict]:
@@ -81,7 +83,7 @@ def test_a_model_ships_as_an_asset_and_comes_back_on_install_upgrade_and_copy(pl
     _show(lessons["Volute"], volute, {"casing": "Casing"})
     v2 = sharing_routes.publish_version(course, sharing_routes.Publish())
     machines("reader")
-    done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v2["hash"]))["upgraded"]
+    done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v2["hash"]), BackgroundTasks())["upgraded"]
     assert (done["kept"], done["restarted"]) == ([db.concepts(course)[0]["key"]], [db.concepts(course)[1]["key"]])
     assert _models(mine)["Volute"]["url"] == f"/api/models/{hashlib.sha256(volute).hexdigest()}.glb"
     assert (reader / f"{hashlib.sha256(volute).hexdigest()}.glb").read_bytes() == volute
@@ -173,3 +175,95 @@ def test_models_count_in_the_size_a_version_may_have(places, machines, monkeypat
         sharing_routes.publish_version(course, sharing_routes.Publish())
     assert refused.value.status_code == 413 and not db.rows("SELECT 1 FROM versions WHERE course_id = ?", course)
     assert not list(places["store"].glob("*.zip"))
+
+
+def _drawing(monkeypatch, *outcomes) -> list[str]:
+    """_draw answers with each outcome in turn (PNG bytes, or None for a model it could not draw); returns the digests
+    asked."""
+    asked, left = [], list(outcomes)
+
+    async def draw(digest: str) -> bytes | None:
+        asked.append(digest)
+        return left.pop(0)
+
+    monkeypatch.setattr(model_snapshot, "_draw", draw)
+    monkeypatch.setattr(model_snapshot, "_undrawable", set())
+    return asked
+
+
+def _told(monkeypatch) -> list[tuple[int, str]]:
+    heard: list[tuple[int, str]] = []
+    monkeypatch.setattr(hub, "_listeners", [lambda course, event: heard.append((course, event["type"]))])
+    return heard
+
+
+def _handout(course: int, title: str) -> str:
+    return handout.markdown(db.row("SELECT id FROM lessons WHERE course_id = ? AND title = ?", course, title)["id"], solutions=False)
+
+
+def test_models_installed_or_upgraded_from_a_bundle_are_drawn_after_the_answer(places, machines, monkeypatch):
+    raw, volute = glb("hub", "blade"), glb("casing", "tongue")
+    machines("author")
+    course, lessons = _modelled(raw)
+    v1 = (places["store"] / f"{sharing_routes.publish_version(course, sharing_routes.Publish())['hash']}.zip").read_bytes()
+    machines("author")
+    _show(lessons["Volute"], volute, {"casing": "Casing"})
+    v2 = sharing_routes.publish_version(course, sharing_routes.Publish())["hash"]
+
+    reader = machines("reader")
+    asked, heard = _drawing(monkeypatch, b"impeller png", b"volute png"), _told(monkeypatch)
+    client = TestClient(app.app, base_url="http://127.0.0.1:8321")
+    profile = db.conn.execute("INSERT INTO profiles (name) VALUES ('Model reader drawn')").lastrowid
+    mine = client.post(f"/api/import?profile={profile}", files={"file": ("v1.zip", v1)}).json()["id"]
+    digest = hashlib.sha256(raw).hexdigest()
+    assert asked == [digest] and (reader / f"{digest}.png").read_bytes() == b"impeller png"
+    assert "data:image/png;base64," in _handout(mine, "Impeller") and (mine, "models.drawn") in heard
+
+    heard.clear()
+    assert client.post(f"/api/courses/{mine}/upgrade", json={"hash": v2}).json()["upgraded"]["restarted"]
+    assert asked == [digest, hashlib.sha256(volute).hexdigest()], "a model drawn before is not drawn again"
+    assert (reader / f"{hashlib.sha256(volute).hexdigest()}.png").read_bytes() == b"volute png"
+    assert (mine, "models.drawn") in heard
+
+
+def test_a_model_not_drawn_at_install_keeps_its_alt_text_until_first_asked_for(places, machines, monkeypatch):
+    raw = glb("hub", "blade")
+    machines("author")
+    course, _ = _modelled(raw)
+    data = (places["store"] / f"{sharing_routes.publish_version(course, sharing_routes.Publish())['hash']}.zip").read_bytes()
+    reader = machines("reader")
+    asked, heard = _drawing(monkeypatch, None, b"later"), _told(monkeypatch)
+    profile = db.conn.execute("INSERT INTO profiles (name) VALUES ('Model reader later')").lastrowid
+    mine = TestClient(app.app, base_url="http://127.0.0.1:8321").post(f"/api/import?profile={profile}", files={"file": ("v.zip", data)}).json()["id"]
+    digest = hashlib.sha256(raw).hexdigest()
+    assert asked == [digest] and not (reader / f"{digest}.png").exists() and (mine, "models.drawn") not in heard
+    assert "an impeller\n*Impeller*" in _handout(mine, "Impeller") and "data:image/png" not in _handout(mine, "Impeller")
+
+    assert asyncio.run(media.model_png(digest)).path.read_bytes() == b"later"
+    assert "data:image/png;base64," in _handout(mine, "Impeller") and asked == [digest, digest]
+
+
+def test_a_model_that_did_not_draw_is_not_tried_again_by_a_later_install(places, machines, monkeypatch):
+    raw = glb("hub", "blade")
+    machines("author")
+    course, _ = _modelled(raw)
+    data = (places["store"] / f"{sharing_routes.publish_version(course, sharing_routes.Publish())['hash']}.zip").read_bytes()
+    machines("reader")
+    asked = _drawing(monkeypatch, None)
+    client = TestClient(app.app, base_url="http://127.0.0.1:8321")
+    for n in range(2):
+        profile = db.conn.execute("INSERT INTO profiles (name) VALUES (?)", (f"Model reader undrawable {n}",)).lastrowid
+        assert client.post(f"/api/import?profile={profile}", files={"file": ("v.zip", data)}).status_code == 200
+    assert asked == [hashlib.sha256(raw).hexdigest()]
+
+
+def test_a_model_whose_url_names_no_stored_model_is_not_drawn(places, machines, monkeypatch):
+    machines("reader")
+    asked = _drawing(monkeypatch)
+    who = db.conn.execute("INSERT INTO profiles (name) VALUES ('Model reader odd url')").lastrowid
+    course = db.create_course("Odd", who)["id"]
+    lesson = db.create_lesson(course, "Odd", "lesson")
+    for url in ("/api/models/../../etc/passwd.glb", "/api/models/ABC.glb", "/elsewhere/x.glb"):
+        db.add_block(lesson, "model", "Odd", {"url": url, "parts": [], "alt": "odd"})
+    asyncio.run(model_snapshot.draw_course(course))
+    assert asked == []

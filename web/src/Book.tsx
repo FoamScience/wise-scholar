@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
@@ -7,6 +7,7 @@ import { NetworkCard } from './Network'
 import { api, failure } from './api'
 import { parts, timeline } from './chapters'
 import { blockKey, challengeLabel, lessonTitle, practiceTitle, sortItems } from './course'
+import { followCourse } from './courseEvents'
 import { PlacementAreas } from './Areas'
 import type { Area, Block, ChallengeData, Concept, CourseDetail, ExerciseData, ExerciseFile, Lesson, Message, QuestionData, SpeakingData } from './course'
 import { Correction } from './Diff'
@@ -337,17 +338,26 @@ function FigureBlock({ block, sketched }: { block: Block; sketched: boolean }) {
   )
 }
 
+/** How many times the server said it drew models of the open course; a picture missing before is asked for again. */
+const ModelsDrawn = createContext(0)
+
 /** A 3D model on paper: the picture the server took when it was shown, or its alt text when there is none. */
 function ModelBlock({ block }: { block: Block }) {
   const { t } = useTranslation()
   const d = block.data as ModelData
-  const [missing, setMissing] = useState(false)
+  const drawn = useContext(ModelsDrawn)
+  const [missingAt, setMissingAt] = useState<number | null>(null)
   return (
     <Card label={t('block.model')} className="figure" avoid>
-      {missing ? (
+      {missingAt === drawn ? (
         <p dir="auto">{d.alt}</p>
       ) : (
-        <img className="model-snapshot block h-auto w-full max-w-[720px]" src={d.url.replace(/\.glb$/, '.png')} alt={d.alt} onError={() => setMissing(true)} />
+        <img
+          className="model-snapshot block h-auto w-full max-w-[720px]"
+          src={`${d.url.replace(/\.glb$/, '.png')}${drawn ? `?drawn=${drawn}` : ''}`}
+          alt={d.alt}
+          onError={() => setMissingAt(drawn)}
+        />
       )}
       {block.markdown && <div className="text-sm text-muted-foreground"><InlineMarkdown>{block.markdown}</InlineMarkdown></div>}
       <Limits teaches={d.teaches} />
@@ -624,6 +634,12 @@ async function downloadPdf(courseId: number, topic: string) {
 function useBookData(courseId: number) {
   const [loaded, setLoaded] = useState<{ course: CourseDetail; entries: Entry[]; files: Files } | null>(null)
   const [error, setError] = useState('')
+  const [drawn, setDrawn] = useState(0)
+
+  useEffect(() => {
+    const again = () => setDrawn((n) => n + 1)
+    return followCourse(courseId, (ev) => ev.type === 'models.drawn' && again(), again)
+  }, [courseId])
 
   useEffect(() => {
     // The book shows only once everything is in: the server prints the page as soon as the cover appears.
@@ -647,7 +663,7 @@ function useBookData(courseId: number) {
     }
   }, [course])
 
-  return { loaded, error, setError }
+  return { loaded, error, setError, drawn }
 }
 
 function BookBar(props: { course: CourseDetail; pdf: boolean; preparing: boolean; onDownload: () => void }) {
@@ -697,7 +713,7 @@ function Projects({ capstones }: { capstones: CourseDetail['capstones'] }) {
 export function Book({ courseId, learner, pdf, sketched }: { courseId: number; learner: string; pdf: boolean; sketched: boolean }) {
   const { t } = useTranslation()
   const theme = useTheme()
-  const { loaded, error, setError } = useBookData(courseId)
+  const { loaded, error, setError, drawn } = useBookData(courseId)
   const [preparing, setPreparing] = useState(false)
   const [exported] = useState(() => new Date().toISOString())
 
@@ -726,19 +742,21 @@ export function Book({ courseId, learner, pdf, sketched }: { courseId: number; l
 
       {course.concepts.length > 0 && <BookMap course={course} />}
 
-      {all.map((part, i) => (
-        <section key={i} className="flex flex-col gap-4 print:block print:[&>*+*]:mt-4">
-          {part.title && (
-            <header className="flex flex-col items-center gap-4 pt-16 pb-6 text-center print:break-before-page print:pt-[90mm]">
-              <span className={rule} />
-              <h2 className={cn(h2, 'text-3xl')} dir="auto">{part.title}</h2>
-            </header>
-          )}
-          {part.lessons.map((l) => (
-            <Chapter key={l.id} n={numbers.get(l.id)!} lesson={l} course={course} files={files} learner={learner} sketched={sketched} />
-          ))}
-        </section>
-      ))}
+      <ModelsDrawn.Provider value={drawn}>
+        {all.map((part, i) => (
+          <section key={i} className="flex flex-col gap-4 print:block print:[&>*+*]:mt-4">
+            {part.title && (
+              <header className="flex flex-col items-center gap-4 pt-16 pb-6 text-center print:break-before-page print:pt-[90mm]">
+                <span className={rule} />
+                <h2 className={cn(h2, 'text-3xl')} dir="auto">{part.title}</h2>
+              </header>
+            )}
+            {part.lessons.map((l) => (
+              <Chapter key={l.id} n={numbers.get(l.id)!} lesson={l} course={course} files={files} learner={learner} sketched={sketched} />
+            ))}
+          </section>
+        ))}
+      </ModelsDrawn.Provider>
 
       {course.capstones.length > 0 && <Projects capstones={course.capstones} />}
 

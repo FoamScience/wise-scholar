@@ -2,6 +2,7 @@
 restarts a unit, point it at the board the course now holds when the part's name finds that board."""
 import uuid
 
+from fastapi import BackgroundTasks
 from replays import import_version as _import, publish as _publish, shelf, who as _who  # noqa: F401
 
 from wise_scholar import db
@@ -66,7 +67,7 @@ def test_an_upgrade_points_a_restarted_units_links_at_its_new_boards(shelf):
     replay = _import(_publish(course), _who())["id"]
     prose = db.row("SELECT b.id FROM blocks b JOIN lessons l ON l.id = b.lesson_id WHERE l.course_id = ? AND b.kind = 'prose'", course)["id"]
     db.conn.execute("UPDATE blocks SET markdown = ? WHERE id = ?", (_links(author) + " Again.", prose))
-    done = sharing_routes.upgrade_course(replay, sharing_routes.Upgrade(hash=_publish(course)))["upgraded"]
+    done = sharing_routes.upgrade_course(replay, sharing_routes.Upgrade(hash=_publish(course)), BackgroundTasks())["upgraded"]
     assert done["restarted"] and not done["kept"]
     text, b = _installed(replay)
     assert author["sum"] != b["sum"] and text.endswith(" Again.")

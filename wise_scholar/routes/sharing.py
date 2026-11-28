@@ -4,13 +4,13 @@ import re
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
-from fastapi import HTTPException, UploadFile
+from fastapi import BackgroundTasks, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from typing import Literal
 
 from .. import app as core
-from .. import book, bundle, db, hub, obsidian, recap, registry
+from .. import book, bundle, db, hub, model_snapshot, obsidian, recap, registry
 from ..tools import lesson_flow as flow_tools, side_turns as side_tools
 from ..app import LOCALE_NAMES, _course, _cut, _lesson, _lesson_view, _now, _profile, _turns, _untrusted, app, log
 
@@ -224,12 +224,15 @@ def revoke_registry_link(link_id: str) -> Response:
 
 
 @app.post("/api/import")
-async def import_course(profile: int, file: UploadFile) -> dict:
+async def import_course(profile: int, file: UploadFile, background: BackgroundTasks) -> dict:
     """A course from a version bundle, in replay mode for the profile; the bundle comes from anyone, so it is
-    checked whole before anything is written."""
+    checked whole before anything is written. Its models are drawn once the answer is sent."""
     _profile(profile)
     data = await file.read(bundle.BUNDLE_LIMIT + 1)
-    return await asyncio.to_thread(_import, profile, data)
+    course = await asyncio.to_thread(_import, profile, data)
+    if "upgrade" not in course:
+        background.add_task(model_snapshot.draw_course, course["id"])
+    return course
 
 
 # A profile's imports take turns, so a newer version arriving beside the one it supersedes is still offered on the course
@@ -273,10 +276,10 @@ class Upgrade(BaseModel):
 
 
 @app.post("/api/courses/{course_id}/upgrade")
-def upgrade_course(course_id: int, body: Upgrade) -> dict:
-    """Move a replayed course to the newer version it was offered: unchanged units keep the learner's progress. One that
-    waited for another upgrade of the course, as a second tab's does, gets the course as it is once that one moved it
-    to the same version, with nothing upgraded."""
+def upgrade_course(course_id: int, body: Upgrade, background: BackgroundTasks) -> dict:
+    """Move a replayed course to the newer version it was offered: unchanged units keep the learner's progress, and
+    models new to it are drawn once the answer is sent. One that waited for another upgrade of the course, as a second
+    tab's does, gets the course as it is once that one moved it to the same version, with nothing upgraded."""
     turn = _upgrading.setdefault(course_id, threading.Lock())
     waited = not turn.acquire(blocking=False)
     if waited:
@@ -297,6 +300,7 @@ def upgrade_course(course_id: int, body: Upgrade) -> dict:
     finally:
         turn.release()
     hub.publish(course_id, {"type": "map.set", "concepts": db.concept_view(course_id)})
+    background.add_task(model_snapshot.draw_course, course_id)
     return {**_course(course_id), "upgraded": done}
 
 

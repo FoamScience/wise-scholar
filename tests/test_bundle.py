@@ -4,6 +4,7 @@ import uuid
 import zipfile
 
 import pytest
+from fastapi import BackgroundTasks
 from test_model_blocks import glb
 
 from wise_scholar import bundle, challenge, course_files, db
@@ -779,7 +780,7 @@ def _imported(course: int, places, monkeypatch) -> tuple[int, int]:
     v = sharing_routes.publish_version(course, sharing_routes.Publish())
     reader = db.conn.execute("INSERT INTO profiles (name) VALUES (?)", (f"Key reader {uuid.uuid4().hex[:6]}",)).lastrowid
     data = (places["store"] / f"{v['hash']}.zip").read_bytes()
-    mine = asyncio.run(sharing_routes.import_course(reader, UploadFile(io.BytesIO(data), filename="x.zip")))["id"]
+    mine = asyncio.run(sharing_routes.import_course(reader, UploadFile(io.BytesIO(data), filename="x.zip"), BackgroundTasks()))["id"]
     return mine, db.row("SELECT id FROM lessons WHERE course_id = ? AND phase = 'lesson'", mine)["id"]
 
 
@@ -938,7 +939,7 @@ def test_an_upgrade_brings_checks_without_their_keys_and_a_fork_ships_them_as_th
 
     db.add_block(db.row("SELECT id FROM lessons WHERE course_id = ? AND phase = 'lesson'", course)["id"], "prose", "One more thing.")
     v = sharing_routes.publish_version(course, sharing_routes.Publish())
-    done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v["hash"]))
+    done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v["hash"]), BackgroundTasks())
     assert len(done["upgraded"]["restarted"]) == 1
     lesson = next(x for x in done["lessons"] if x["phase"] == "lesson")
     assert len(_checks(lesson["blocks"])) == 3
@@ -972,7 +973,7 @@ def test_an_outline_starts_without_the_ticks_of_whoever_it_came_from(places, mon
 
     db.add_block(author, "prose", "One more thing.")
     v = sharing_routes.publish_version(course, sharing_routes.Publish())
-    sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v["hash"]))
+    sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v["hash"]), BackgroundTasks())
     replayed = _unit_lesson(mine)
     assert _outline(_stored(replayed)) == (0, PLAIN)
 
@@ -1108,7 +1109,7 @@ def test_an_old_bundle_installs_and_upgrades_without_why_a_step_was_added(places
         db.add_block(_unit_lesson(course), "prose", "One more thing.")
         v = sharing_routes.publish_version(course, sharing_routes.Publish())
         assert REASON in _file(v["hash"], places)
-    done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v["hash"]))["upgraded"]
+    done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v["hash"]), BackgroundTasks())["upgraded"]
     assert len(done["restarted"]) == len(done["kept"]) == 1
     [row] = _outline_rows(mine, "Grown")
     assert (row["markdown"], json.loads(row["data"])) == (GROWN, {**FRESH, "imported": True})
@@ -1130,7 +1131,7 @@ def test_only_the_unit_that_took_a_step_restarts_once_and_a_fork_leaves_the_reas
 
     for kept in (["Plain"], ["Grown", "Plain"]):
         v = sharing_routes.publish_version(course, sharing_routes.Publish())
-        done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v["hash"]))["upgraded"]
+        done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v["hash"]), BackgroundTasks())["upgraded"]
         titles = {c["key"]: c["title"] for c in db.concepts(mine)}
         assert sorted(titles[k] for k in done["kept"]) == kept
         assert REASON not in _rows_text(mine)
@@ -1286,7 +1287,7 @@ def test_a_version_an_install_a_copy_and_an_upgrade_hold_a_figure_without_its_an
 
     # an upgrade to a version where the figure was answered in between restarts nothing
     v = sharing_routes.publish_version(course, sharing_routes.Publish())
-    done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v["hash"]))["upgraded"]
+    done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v["hash"]), BackgroundTasks())["upgraded"]
     assert (done["restarted"], done["added"], done["removed"]) == ([], [], [])
 
 
@@ -1317,7 +1318,7 @@ def test_an_old_bundle_installs_as_it_came_and_its_unit_restarts_once_without_th
     assert _figure(replayed)["data"]["svg"] == db.block(figure)["data"]["svg"]
     for restarted in (["Asked"], []):
         v = sharing_routes.publish_version(course, sharing_routes.Publish())
-        done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v["hash"]))["upgraded"]
+        done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v["hash"]), BackgroundTasks())["upgraded"]
         titles = {c["key"]: c["title"] for c in db.concepts(mine)}
         assert [titles[k] for k in done["restarted"]] == restarted
         assert _figure(_lesson_titled(mine, "Asked"))["data"]["svg"] == before["svg"] and "SECRET" not in _rows_text(mine)
@@ -1572,7 +1573,7 @@ def test_a_version_an_install_a_copy_and_an_upgrade_hold_a_board_without_its_ans
 
     # an upgrade to a version where the board was answered in between restarts nothing
     v = sharing_routes.publish_version(course, sharing_routes.Publish())
-    done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v["hash"]))["upgraded"]
+    done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v["hash"]), BackgroundTasks())["upgraded"]
     assert (done["restarted"], done["added"], done["removed"]) == ([], [], [])
 
 
@@ -1753,7 +1754,7 @@ def test_the_endpoints_publish_download_and_import_a_version(places, monkeypatch
 
     reader = db.conn.execute("INSERT INTO profiles (name) VALUES (?)", (f"Reader {uuid.uuid4().hex[:6]}",)).lastrowid
     data = (places["store"] / f"{v['hash']}.zip").read_bytes()
-    made = asyncio.run(sharing_routes.import_course(reader, UploadFile(io.BytesIO(data), filename="x.zip")))
+    made = asyncio.run(sharing_routes.import_course(reader, UploadFile(io.BytesIO(data), filename="x.zip"), BackgroundTasks()))
     assert made["mode"] == "replay" and db.course(made["id"])["profile_id"] == reader
     assert app._course(made["id"])["setup"] == [{"command": "uv pip install plotly", "status": "asked"}]
     assert asyncio.run(courses_routes.decide_setup(made["id"], 0, app.Decision(allow=False)))["setup"][0]["status"] == "refused"
@@ -1772,7 +1773,7 @@ def test_the_endpoints_publish_download_and_import_a_version(places, monkeypatch
     with pytest.raises(HTTPException, match="does not allow"):
         sharing_routes.publish_version(made["id"], sharing_routes.Publish())
     with pytest.raises(HTTPException, match="not a course bundle"):
-        asyncio.run(sharing_routes.import_course(reader, UploadFile(io.BytesIO(b"nope"), filename="x.zip")))
+        asyncio.run(sharing_routes.import_course(reader, UploadFile(io.BytesIO(b"nope"), filename="x.zip"), BackgroundTasks()))
 
 
 def assert_replay_view(view):
@@ -2056,7 +2057,7 @@ def test_an_upgrade_keeps_unchanged_units_restarts_changed_ones_and_is_offered_o
     v1 = sharing_routes.publish_version(a["course"], sharing_routes.Publish())
     data1 = (places["store"] / f"{v1['hash']}.zip").read_bytes()
     readers = [db.conn.execute("INSERT INTO profiles (name) VALUES (?)", (f"Reader {uuid.uuid4().hex[:6]}",)).lastrowid for _ in range(2)]
-    course = asyncio.run(sharing_routes.import_course(readers[0], UploadFile(io.BytesIO(data1), filename="v1.zip")))["id"]
+    course = asyncio.run(sharing_routes.import_course(readers[0], UploadFile(io.BytesIO(data1), filename="v1.zip"), BackgroundTasks()))["id"]
     assert app._course(course)["upgrade"] is None
 
     # The reader works through the written unit, and the course holds a unit the next version no longer has.
@@ -2076,17 +2077,17 @@ def test_an_upgrade_keeps_unchanged_units_restarts_changed_ones_and_is_offered_o
     assert_upgrade_offer(app._course(course)["upgrade"])
     assert sharing_routes.skip_upgrade(course, sharing_routes.Upgrade(hash=v2["hash"]))["upgrade"] is None
     with pytest.raises(HTTPException, match="not the one"):
-        sharing_routes.upgrade_course(course, sharing_routes.Upgrade(hash=v1["hash"]))
+        sharing_routes.upgrade_course(course, sharing_routes.Upgrade(hash=v1["hash"]), BackgroundTasks())
 
     # Importing the newer bundle again brings the offer back on the course already played, instead of a second course.
     data2 = (places["store"] / f"{v2['hash']}.zip").read_bytes()
-    again = asyncio.run(sharing_routes.import_course(readers[0], UploadFile(io.BytesIO(data2), filename="v2.zip")))
+    again = asyncio.run(sharing_routes.import_course(readers[0], UploadFile(io.BytesIO(data2), filename="v2.zip"), BackgroundTasks()))
     assert again["id"] == course
     assert again["upgrade"] == 2
     assert app._course(course)["upgrade"]["number"] == 2
-    assert asyncio.run(sharing_routes.import_course(readers[1], UploadFile(io.BytesIO(data2), filename="v2.zip")))["id"] != course
+    assert asyncio.run(sharing_routes.import_course(readers[1], UploadFile(io.BytesIO(data2), filename="v2.zip"), BackgroundTasks()))["id"] != course
 
-    done = sharing_routes.upgrade_course(course, sharing_routes.Upgrade(hash=v2["hash"]))
+    done = sharing_routes.upgrade_course(course, sharing_routes.Upgrade(hash=v2["hash"]), BackgroundTasks())
     assert done["upgraded"]["kept"] == [lofting["key"]]
     assert done["upgrade"] is None
     assert db.course(course)["source_version"] == v2["hash"]
@@ -2481,7 +2482,7 @@ def _import(version_hash: str, places) -> int:
 
     reader = db.conn.execute("INSERT INTO profiles (name) VALUES (?)", (f"Word reader {uuid.uuid4().hex[:6]}",)).lastrowid
     data = (places["store"] / f"{version_hash}.zip").read_bytes()
-    return asyncio.run(sharing_routes.import_course(reader, UploadFile(io.BytesIO(data), filename="x.zip")))["id"]
+    return asyncio.run(sharing_routes.import_course(reader, UploadFile(io.BytesIO(data), filename="x.zip"), BackgroundTasks()))["id"]
 
 
 def test_an_old_bundle_installs_and_upgrades_without_the_author_s_saved_words(places, monkeypatch):
@@ -2496,7 +2497,7 @@ def test_an_old_bundle_installs_and_upgrades_without_the_author_s_saved_words(pl
     assert all(_added_in(v, places) == [["Brot"], []] for v in (v1, v2))
     mine = _import(v1, places)
     assert _reading_row(mine)[1] == {**POSED, "imported": True}
-    done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v2))["upgraded"]
+    done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=v2), BackgroundTasks())["upgraded"]
     assert len(done["restarted"]) == len(done["kept"]) == 1
     assert _reading_row(mine)[1] == {**POSED, "imported": True}
 
@@ -2513,7 +2514,7 @@ def test_only_the_unit_whose_reading_took_a_word_restarts_once(places, monkeypat
         _added_shipped(m)
         mine = _import(_publish(course, places, monkeypatch), places)
     for kept in (["Plain"], ["Plain", "Read"]):
-        done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=_publish(course, places, monkeypatch)))["upgraded"]
+        done = sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=_publish(course, places, monkeypatch)), BackgroundTasks())["upgraded"]
         titles = {c["key"]: c["title"] for c in db.concepts(mine)}
         assert sorted(titles[k] for k in done["kept"]) == kept
         assert _reading_row(mine)[1]["added"] == []

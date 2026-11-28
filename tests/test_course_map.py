@@ -2,6 +2,7 @@ import os
 import tempfile
 
 import pytest
+from fastapi import BackgroundTasks
 
 os.environ.setdefault("WISE_SCHOLAR_DB", os.path.join(tempfile.mkdtemp(), "test.db"))
 
@@ -397,10 +398,10 @@ def imported(monkeypatch, tmp_path):
             version = sharing_routes.publish_version(course, sharing_routes.Publish())["hash"]
             if mine is None:
                 with open(sharing_routes.version_bundle(version).path, "rb") as f:
-                    mine = asyncio.run(sharing_routes.import_course(reader, UploadFile(io.BytesIO(f.read()), filename="ratios.zip")))["id"]
+                    mine = asyncio.run(sharing_routes.import_course(reader, UploadFile(io.BytesIO(f.read()), filename="ratios.zip"), BackgroundTasks()))["id"]
             else:
                 before_upgrade(mine)
-                sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=version))
+                sharing_routes.upgrade_course(mine, sharing_routes.Upgrade(hash=version), BackgroundTasks())
         assert (db.course(mine)["mode"], db.course(mine)["profile_id"]) == ("replay", reader)
         assert [c["position"] for c in db.concepts(mine)] == list(range(len(maps[-1])))
         return mine

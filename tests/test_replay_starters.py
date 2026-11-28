@@ -4,6 +4,7 @@ import asyncio
 import json
 import uuid
 
+from fastapi import BackgroundTasks
 from replays import import_version as _import, publish as _publish, shelf, who as _who  # noqa: F401
 
 from wise_scholar import bundle, course_files, db
@@ -83,7 +84,7 @@ def test_an_upgrade_gives_a_restarted_unit_its_new_starters_and_a_kept_one_keeps
     db.conn.execute("UPDATE blocks SET markdown = 'Sweep it along a rail.' WHERE id = ?", (sweep["id"],))  # the starter alone is not the unit's
     course_files.write_text(_workspace(course), path, "def sweep(rail):\n    pass\n")
     version = _publish(course)
-    done = sharing_routes.upgrade_course(replay, sharing_routes.Upgrade(hash=version))["upgraded"]
+    done = sharing_routes.upgrade_course(replay, sharing_routes.Upgrade(hash=version), BackgroundTasks())["upgraded"]
     assert (len(done["kept"]), len(done["restarted"])) == (1, 1)
     after = _exercises(replay)
     assert "starter" not in after["Loft"]["data"]

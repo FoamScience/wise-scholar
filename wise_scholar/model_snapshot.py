@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import db, models
+from . import db, hub, models
 
 # The built web page that draws a model.
 PAGE = db.ROOT / "web" / "dist" / "snapshot.html"
@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 _drawing = asyncio.Lock()
 _rendering: dict[str, asyncio.Future] = {}
 _redrawn: set[str] = set()
+_undrawable: set[str] = set()
 
 
 def path(digest: str) -> Path:
@@ -49,6 +50,24 @@ async def picture(url: str) -> Path | None:
         _redrawn.add(digest)
         await render(url)
     return path(digest) if path(digest).exists() else None
+
+
+async def draw_course(course_id: int) -> None:
+    """Draw the course's models that have no picture yet, as those a bundle install or upgrade stored, so its hand-outs
+    and Obsidian notes print them; a model that did not draw is not tried again by a later install while the server
+    runs. Pages showing the course are told once any was drawn."""
+    digests = {Path(r["url"]).stem for r in db.rows(
+        "SELECT DISTINCT json_extract(b.data, '$.url') AS url FROM blocks b JOIN lessons l ON l.id = b.lesson_id "
+        "WHERE l.course_id = ? AND b.kind = 'model'", course_id,
+    ) if r["url"]}
+    drawn = False
+    for digest in sorted(d for d in digests if models.DIGEST.fullmatch(d) and d not in _undrawable and not path(d).exists()):
+        if await render(f"/api/models/{digest}.glb"):
+            drawn = True
+        else:
+            _undrawable.add(digest)
+    if drawn:
+        hub.publish(course_id, {"type": "models.drawn"})
 
 
 async def _render(digest: str) -> bool:
