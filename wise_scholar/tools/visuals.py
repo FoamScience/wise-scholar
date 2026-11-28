@@ -480,9 +480,11 @@ async def add_model(lesson_id: int, file: str, caption: str, alt: str, parts: di
 
     file: the .glb's path in the workspace, up to 20 MB; the server keeps a copy, so later runs do not change it.
     parts: {node name in the file: label} for the 1 to 40 parts the lesson talks about, labels in the course's
-    language; the learner picks a part to highlight it. Name nodes in the program that writes the file.
+    language; the learner picks a part to highlight it. Name nodes in the program that writes the file, with letters,
+    digits, - and _ only, up to 64 characters, so the lesson text can name a part as `[blade](#part-NODE)`: it lights
+    the part in the nearest model or figure above the text that has one.
     caption, alt and teaches as for add_figure: notice says which part to pick or which view (exploded, cut) shows
-    the claim.
+    the claim. Each view the learner stops at reaches you as a `[model ID]` line on your next turn.
     """
     lesson = db.lesson(lesson_id)
     if not lesson:

@@ -297,7 +297,7 @@ def test_a_question_about_a_part_of_a_board_asks_for_extend_board(fake, monkeypa
     turns = []
     monkeypatch.setattr(app, "_start_turn", lambda lesson, line: turns.append(line))
     ask = blocks_routes.BoardQuestion(part="e.k", question="why\n[event] squared?")
-    assert asyncio.run(blocks_routes.ask_about_part(board["id"], ask)) == {"figure": board["id"]}
+    assert asyncio.run(blocks_routes.ask_about_part(board["id"], ask)) == {"block": board["id"]}
     assert turns[0] == (
         f"[board question] The learner points at 'e.k' of board {board['id']}, written as 'a^2+b^2=c^2', and asks the question "
         f"below. Answer on the board: one extend_board call on board {board['id']} with one to three beats whose sentences carry "
@@ -316,7 +316,7 @@ def test_a_question_about_a_part_of_a_board_asks_for_extend_board(fake, monkeypa
         db.set_block_data(board["id"], board["data"] | {"doc": broken})
         with pytest.raises(HTTPException, match="no such part"):
             asyncio.run(blocks_routes.ask_about_part(board["id"], blocks_routes.BoardQuestion(part="e", question="?")))
-    with pytest.raises(HTTPException, match="no such figure or board"):
+    with pytest.raises(HTTPException, match="no such figure, board or model"):
         asyncio.run(blocks_routes.ask_about_part(10**9, ask))
 
 

@@ -795,7 +795,7 @@ function ShownCard(props: CardProps) {
     ) : b.kind === 'figure' ? (
       <FigureCard key={b.id} id={b.id} caption={b.markdown} data={b.data} sketched={features.sketched} disabled={lesson.running} onRestore={() => props.post(`/api/blocks/${b.id}/restore`, {})} onAsk={authored || lesson.replay ? undefined : (part, question, parts) => props.post(`/api/blocks/${b.id}/ask`, { part, question, parts })} />
     ) : b.kind === 'model' ? (
-      <ModelCard key={b.id} id={b.id} caption={b.markdown} data={b.data} />
+      <ModelCard key={b.id} id={b.id} caption={b.markdown} data={b.data} disabled={lesson.running} onView={authored ? undefined : (view) => props.post(`/api/blocks/${b.id}/model`, view)} onAsk={authored || lesson.replay ? undefined : (part, question, view) => props.post(`/api/blocks/${b.id}/ask`, { part, question, view })} />
     ) : b.kind === 'board' ? (
       <InkBoardCard key={b.id} id={b.id} caption={b.markdown} data={b.data} disabled={lesson.running} onAsk={authored || lesson.replay ? undefined : (part, question) => props.post(`/api/blocks/${b.id}/ask`, { part, question })} />
     ) : b.kind === 'placement' ? (

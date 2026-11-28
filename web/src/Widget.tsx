@@ -45,7 +45,7 @@ function plotOf(plot: NonNullable<WidgetData['widget']['plot']>, state: State, p
 }
 
 // A setting counts as tried once the sliders have stood still this long.
-const SETTLE_MS = 1200
+export const SETTLE_MS = 1200
 
 /** The server's scrubbed drawing with this setting's numbers in its places; only numbers go in. */
 function filled(template: string, values: (number | null)[]): string {

@@ -290,6 +290,7 @@
       "modelExplode": "Éclater",
       "modelCut": "Couper",
       "modelAxis": "Couper selon {{axis}}",
+      "modelPickPart": "Cliquez sur la pièce du modèle qui vous intéresse, ou sur son nom.",
       "modelFailed": "Le modèle ne s’est pas chargé : {{error}}",
       "roleplayDone": "Jeu de rôle terminé",
       "widgetReset": "Revenir au départ",

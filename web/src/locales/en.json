@@ -282,6 +282,7 @@
       "modelExplode": "Take apart",
       "modelCut": "Cut open",
       "modelAxis": "Cut across {{axis}}",
+      "modelPickPart": "Click the part of the model you mean, or its name.",
       "modelFailed": "The model did not load: {{error}}",
       "roleplayDone": "Role-play finished",
       "widgetReset": "Back to the start",

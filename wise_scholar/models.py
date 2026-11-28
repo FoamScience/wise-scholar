@@ -16,6 +16,11 @@ MODELS = db.DB_PATH.parent / "models"
 MAX_BYTES = 20_000_000
 MAX_PARTS = 40
 DIGEST = re.compile(r"[0-9a-f]{64}")
+MAX_CUT = 0.95
+# The longest part name the server takes, in a block's parts and in a question about one.
+NAME_CHARS = 64
+# The node names a `#part-` link in the lesson text can carry (web/src/Md.tsx).
+LINKABLE = re.compile(r"[-\w]+", re.ASCII)
 RECIPES = Path(__file__).parent / "model_recipes"
 
 
@@ -54,11 +59,29 @@ def parts(names: list[str], labels: dict[str, str]) -> list[dict]:
         raise ValueError(f"more than one node is named {', '.join(twice)}; give each part its own name")
     if not 1 <= len(labels) <= MAX_PARTS:
         raise ValueError(f"parts names 1 to {MAX_PARTS} nodes")
+    if long := [node for node in labels if len(node) > NAME_CHARS]:
+        raise ValueError(f"node {', '.join(long)} is over {NAME_CHARS} characters; give it a shorter name")
     if missing := [node for node in labels if node not in names]:
         raise ValueError(f"no node named {', '.join(missing)}; the file's named nodes are: {', '.join(names) or 'none'}")
     if blank := [node for node, label in labels.items() if not label.strip()]:
         raise ValueError(f"node {', '.join(blank)} needs a label")
     return [{"node": node, "label": label.strip()} for node, label in labels.items()]
+
+
+def describe(parts: list[dict], view: dict) -> str:
+    """A view of the model the learner settled on: the part they picked, how far apart and how far cut open."""
+    picked = next((p["label"] for p in parts if p["node"] == view["part"]), None)
+    said = [f"picked {picked!r}" if picked else "no part picked"]
+    if view["spread"]:
+        said.append(f"taken apart {view['spread']:.0%}")
+    if view["cut"]:
+        said.append(f"cut {view['cut']:.0%} of the way in from the +{view['axis']} side")
+    return ", ".join(said)
+
+
+def link(part: dict) -> str:
+    """How the lesson text names a part so that it lights up on the model, when its node name allows it."""
+    return f"[{part['label']}](#part-{part['node']})" if LINKABLE.fullmatch(part["node"]) else repr(part["label"])
 
 
 def path(digest: str) -> Path:

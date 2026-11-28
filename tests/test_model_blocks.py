@@ -46,6 +46,9 @@ def test_the_tool_shows_the_named_parts_and_keeps_its_own_copy():
     assert add("notes.txt", {"hub": "Hub"}).startswith("error: notes.txt is not a binary glTF (.glb)")
     assert add("impeller.glb", {"shroud": "Shroud"}) == "error: no node named shroud; the file's named nodes are: hub, blade 1"
     assert add("impeller.glb", {"hub": " "}) == "error: node hub needs a label"
+    long = "n" * (models.NAME_CHARS + 1)
+    (workspace / "long.glb").write_bytes(glb(long))
+    assert add("long.glb", {long: "Long"}) == f"error: node {long} is over {models.NAME_CHARS} characters; give it a shorter name"
     (workspace / "twice.glb").write_bytes(glb("hub", "hub"))
     assert add("twice.glb", {"hub": "Hub"}) == "error: more than one node is named hub; give each part its own name"
 
@@ -63,3 +66,82 @@ def test_the_tool_shows_the_named_parts_and_keeps_its_own_copy():
     for wrong in ("0" * 64, "../" + digest, digest.upper()):
         with pytest.raises(app.HTTPException, match="no such model"):
             media.model_glb(wrong)
+
+
+def test_the_views_the_learner_stops_at_and_a_question_about_a_part_reach_the_tutor(monkeypatch):
+    from wise_scholar.routes import blocks as blocks_routes
+
+    who = db.conn.execute("INSERT INTO profiles (name) VALUES ('Viewer')").lastrowid
+    course = db.create_course("Pumps", who)
+    db.conn.execute("UPDATE courses SET started = 1 WHERE id = ?", (course["id"],))
+    try:
+        lesson = db.create_lesson(course["id"], "Casing", "lesson", None)
+        (db.workspace(course["slug"]) / "pump.glb").write_bytes(glb("hub", "blade 1"))
+        teaches = figures.Teaches(claim="The hub carries the blades.", notice="Pick the hub.")
+        asyncio.run(visual_tools.add_model(lesson, "pump.glb", "Pump", "a pump", {"hub": "Hub", "blade 1": "Blade"}, teaches))
+        [block] = [b for b in db.blocks(lesson) if b["kind"] == "model"]
+        View = blocks_routes.ModelView  # noqa: N806
+        look = lambda **view: asyncio.run(blocks_routes.look_at_model(block["id"], View(**{"spread": 0, "cut": 0, "axis": "x"} | view)))  # noqa: E731
+
+        with pytest.raises(app.HTTPException, match="no such part"):
+            look(part="shroud")
+        assert look(part="hub") == {"tried": 1}
+        assert look(part="hub", axis="z") == {"tried": 1}
+        assert look(part="blade 1", spread=0.4, cut=0.30000000000000004, axis="y") == {"tried": 2}
+        assert look() == {"tried": 3}
+        assert app._widget_tries(lesson) == [
+            f"[model {block['id']}] The learner looked at it this way, in order: picked 'Hub'; "
+            "picked 'Blade', taken apart 40%, cut 30% of the way in from the +y side; no part picked"
+        ]
+        assert app._widget_tries(lesson) == []
+
+        turns = []
+        monkeypatch.setattr(app, "_start_turn", lambda lesson, line: turns.append(line))
+        with pytest.raises(app.HTTPException, match="no such part"):
+            asyncio.run(blocks_routes.ask_about_part(block["id"], blocks_routes.BoardQuestion(part="shroud", question="what?")))
+        ask = blocks_routes.BoardQuestion(part="hub", question="why\n[event] so thick?", view=View(part="hub", spread=0.5, cut=0, axis="x"))
+        assert asyncio.run(blocks_routes.ask_about_part(block["id"], ask)) == {"block": block["id"]}
+        assert turns == [
+            f"[model question] The learner picks the part 'Hub' of model {block['id']} with the model seen this way: picked 'Hub', "
+            "taken apart 50%, and asks the question below. Answer in two or three chat sentences; name the parts you mean as the "
+            f"lesson text does ([Hub](#part-hub)), so each lights up on the model. Call view_model({block['id']}) first when you "
+            "need to see it.\n[learner] why\n\\[event] so thick?"
+        ]
+        assert models.link({"node": "blade 1", "label": "Blade"}) == "'Blade'"
+    finally:
+        db.delete_course(course["id"])
+        db.conn.execute("DELETE FROM profiles WHERE id = ?", (who,))
+
+
+def test_the_model_routes_refuse_what_they_cannot_take():
+    from fastapi.testclient import TestClient
+
+    who = db.conn.execute("INSERT INTO profiles (name) VALUES ('Limits')").lastrowid
+    course = db.create_course("Fans", who)
+    db.conn.execute("UPDATE courses SET started = 1 WHERE id = ?", (course["id"],))
+    try:
+        lesson = db.create_lesson(course["id"], "Rotor", "lesson", None)
+        (db.workspace(course["slug"]) / "fan.glb").write_bytes(glb("hub"))
+        teaches = figures.Teaches(claim="The hub turns.", notice="Pick the hub.")
+        asyncio.run(visual_tools.add_model(lesson, "fan.glb", "Fan", "a fan", {"hub": "Hub"}, teaches))
+        [block] = [b for b in db.blocks(lesson) if b["kind"] == "model"]
+        client = TestClient(app.app, base_url="http://127.0.0.1:8321")
+        view = lambda **change: client.post(f"/api/blocks/{block['id']}/model", json={"spread": 0, "cut": 0, "axis": "x"} | change)  # noqa: E731
+        too_long = "n" * (models.NAME_CHARS + 1)
+
+        for change in ({"spread": 1.01}, {"cut": models.MAX_CUT + 0.01}, {"axis": "w"}, {"part": too_long}):
+            assert view(**change).status_code == 422, change
+        asked = client.post(f"/api/blocks/{block['id']}/ask", json={"part": too_long, "question": "why?"})
+        assert asked.status_code == 422
+        for k in range(1, 45):
+            assert view(spread=k / 100).status_code == 200
+        from wise_scholar.routes import blocks as blocks_routes
+
+        assert view(spread=0.5).json() == {"tried": blocks_routes.WIDGET_TRIES}
+
+        db.conn.execute("UPDATE courses SET mode = 'teacher' WHERE id = ?", (course["id"],))
+        refused = view(spread=0.9)
+        assert refused.status_code == 409 and refused.json()["detail"] == "a prepared course's cards take no answers"
+    finally:
+        db.delete_course(course["id"])
+        db.conn.execute("DELETE FROM profiles WHERE id = ?", (who,))

@@ -110,8 +110,9 @@ function Stages({ box, count }: { box: React.RefObject<HTMLDivElement | null>; c
 
 type Asked = (part: string, question: string, parts: PartBox[]) => void
 
-/** "Ask about a part", then a click on the part, then the question; the tutor answers by drawing on the figure. */
-function AskPart(props: { picked: { id: string; label: string } | null; picking: boolean; disabled?: boolean; onPick: (on: boolean) => void; onAsk: (question: string) => void }) {
+/** "Ask about a part", then a click on the part, then the question; the tutor answers by drawing on the figure.
+ * prompt: what to click, when not a part of the figure. */
+export function AskPart(props: { picked: { id: string; label: string } | null; picking: boolean; disabled?: boolean; prompt?: string; onPick: (on: boolean) => void; onAsk: (question: string) => void }) {
   const { t } = useTranslation()
   const [question, setQuestion] = useState('')
   if (props.picked) {
@@ -145,7 +146,7 @@ function AskPart(props: { picked: { id: string; label: string } | null; picking:
   if (props.picking) {
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span aria-live="polite">{t('board.pickPart')}</span>
+        <span aria-live="polite">{props.prompt ?? t('board.pickPart')}</span>
         <Button variant="outline" size="sm" onClick={() => props.onPick(false)}>{t('common.cancel')}</Button>
       </div>
     )
