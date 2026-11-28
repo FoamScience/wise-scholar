@@ -5,8 +5,8 @@
 """A simulation field (a CFD or FEA result in a .vtu or .vtk file; OpenFOAM's foamToVTK writes one) shown as named
 iso-surfaces at chosen levels inside the domain's boundary, written as a GLB:
 uv run field_parts.py model.glb [result.vtu FIELD level ...]
-The viewer paints every part in one colour, so a field is shown by shape (where the field reaches a level), and the
-lesson names each level as a part."""
+A field is shown by shape (where the field reaches a level), and the lesson names each level as a part; the
+colourmap recipe paints it instead."""
 import sys
 
 import numpy as np

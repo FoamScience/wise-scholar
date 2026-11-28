@@ -292,6 +292,7 @@
       "modelAxis": "Couper selon {{axis}}",
       "modelPickPart": "Cliquez sur la pièce du modèle qui vous intéresse, ou sur son nom.",
       "modelFailed": "Le modèle ne s’est pas chargé : {{error}}",
+      "modelLegend": "Les couleurs montrent {{field}}",
       "roleplayDone": "Jeu de rôle terminé",
       "widgetReset": "Revenir au départ",
       "widgetPin": "Épingler pour comparer",

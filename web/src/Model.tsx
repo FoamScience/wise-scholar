@@ -11,7 +11,26 @@ import { SETTLE_MS } from './Widget'
 import { build } from './modelStage'
 import type { Axis, Part, Stage } from './modelStage'
 
-export type ModelData = { url: string; parts: Part[]; alt: string; teaches?: Teaches }
+/** What the file's vertex colours stand for: one field painted with viridis from min to max. */
+export type Legend = { field: string; unit: string; min: number; max: number }
+export type ModelData = { url: string; parts: Part[]; alt: string; teaches?: Teaches; legend?: Legend }
+/** matplotlib's viridis, the colour map the colourmap recipe paints with. */
+const VIRIDIS = 'linear-gradient(to right, #440154 0%, #472d7b 12.5%, #3b528b 25%, #2c728e 37.5%, #21918c 50%, #28ae80 62.5%, #5ec962 75%, #addc30 87.5%, #fde725 100%)'
+
+function ColourBar({ legend }: { legend: Legend }) {
+  const { t, i18n } = useTranslation()
+  const value = (n: number) => [n.toLocaleString(i18n.language, { maximumSignificantDigits: 4 }), legend.unit].filter(Boolean).join(' ')
+  return (
+    <figure className="m-0 flex max-w-[720px] flex-col gap-1 text-sm">
+      <figcaption className="text-ink-2">{t('block.modelLegend', { field: legend.field })}</figcaption>
+      <div dir="ltr" className="flex items-center gap-2">
+        <span>{value(legend.min)}</span>
+        <div className="h-3 flex-1 rounded-sm border border-border" style={{ backgroundImage: VIRIDIS }} />
+        <span>{value(legend.max)}</span>
+      </div>
+    </figure>
+  )
+}
 /** What the learner has on screen; part is a node name. */
 export type ModelView = { part: string | null; spread: number; cut: number; axis: Axis }
 
@@ -117,6 +136,7 @@ export function ModelCard(props: { id: number; caption: string; data: unknown; d
       ) : (
         <canvas ref={canvas} role="img" aria-label={d.alt} className="aspect-[16/10] w-full max-w-[720px] cursor-grab touch-none rounded border border-border bg-transparent print:hidden" />
       )}
+      {d.legend && <ColourBar legend={d.legend} />}
       <div className="flex flex-wrap gap-2 print:hidden" role="group" aria-label={t('block.modelParts')}>
         {d.parts.map((p, i) => (
           <Button key={p.node} data-part={p.node} className="[&.part-on]:ring-2 [&.part-on]:ring-ring" variant={picked === i ? 'default' : 'outline'} size="sm" aria-pressed={picked === i} onClick={() => pick(picked === i ? null : i)}>

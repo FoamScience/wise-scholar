@@ -10,10 +10,43 @@ export type Stage = {
 }
 
 const GHOST = 0.12
+const WHITE = '#ffffff'
+// a field's outline: its open borders and the creases sharper than this
+const EDGE_DEGREES = 30
+const OUTLINE = 'ws-outline'
 
 function palette() {
   const css = getComputedStyle(document.documentElement)
   return { part: css.getPropertyValue('--line-strong').trim(), picked: css.getPropertyValue('--teal').trim() }
+}
+
+/** A mesh's material: a field's vertex colours unlit and untouched by tone mapping, so they match the legend's colour
+ * bar, with an outline that shows when the part is picked; else one lit flat colour. */
+export function dress(three: typeof Three, mesh: Three.Mesh, plane: Three.Plane) {
+  const common = { side: three.DoubleSide, clippingPlanes: [plane] }
+  if (!mesh.geometry.hasAttribute('color')) return new three.MeshStandardMaterial({ ...common, metalness: 0.1, roughness: 0.6 })
+  const outline = new three.LineSegments(new three.EdgesGeometry(mesh.geometry, EDGE_DEGREES), new three.LineBasicMaterial({ clippingPlanes: [plane], toneMapped: false }))
+  outline.name = OUTLINE
+  outline.visible = false
+  mesh.add(outline)
+  return new three.MeshBasicMaterial({ ...common, vertexColors: true, toneMapped: false })
+}
+
+/** When a part is picked the others ghost; a flat part lights in the picked colour, a field keeps its colours and
+ * shows its outline in it. */
+export function tint(mesh: Three.Mesh, part: number | null, picked: number | null, colours: ReturnType<typeof palette>) {
+  const m = mesh.material as Three.MeshStandardMaterial | Three.MeshBasicMaterial
+  const lit = picked !== null && part === picked
+  const ghost = picked !== null && !lit
+  m.color.set(m.vertexColors ? WHITE : lit ? colours.picked : colours.part)
+  m.transparent = ghost
+  m.opacity = ghost ? GHOST : 1
+  m.depthWrite = !ghost
+  const outline = mesh.children.find((c) => c.name === OUTLINE) as Three.LineSegments<Three.EdgesGeometry, Three.LineBasicMaterial> | undefined
+  if (outline) {
+    outline.visible = lit
+    outline.material.color.set(colours.picked)
+  }
 }
 
 export async function build(canvas: HTMLCanvasElement, url: string, parts: Part[], onPick: (part: number | null) => void, signal: AbortSignal) {
@@ -53,7 +86,7 @@ export async function build(canvas: HTMLCanvasElement, url: string, parts: Part[
     if (!(o instanceof three.Mesh)) return
     let owner: Three.Object3D | null = o
     while (owner && !objects.includes(owner)) owner = owner.parent
-    o.material = new three.MeshStandardMaterial({ metalness: 0.1, roughness: 0.6, side: three.DoubleSide, clippingPlanes: [plane] })
+    o.material = dress(three, o, plane)
     meshes.set(o, owner ? objects.indexOf(owner) : null)
   })
 
@@ -88,14 +121,7 @@ export async function build(canvas: HTMLCanvasElement, url: string, parts: Part[
 
   const paint = (picked: number | null) => {
     const colours = palette()
-    for (const [mesh, part] of meshes) {
-      const m = mesh.material as Three.MeshStandardMaterial
-      const ghost = picked !== null && part !== picked
-      m.color.set(picked !== null && part === picked ? colours.picked : colours.part)
-      m.transparent = ghost
-      m.opacity = ghost ? GHOST : 1
-      m.depthWrite = !ghost
-    }
+    for (const [mesh, part] of meshes) tint(mesh, part, picked, colours)
     render()
   }
   const pose = (spread: number, cut: number, axis: Axis) => {
