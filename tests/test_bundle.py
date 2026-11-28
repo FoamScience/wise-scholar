@@ -4,6 +4,7 @@ import uuid
 import zipfile
 
 import pytest
+from test_model_blocks import glb
 
 from wise_scholar import bundle, challenge, course_files, db
 
@@ -420,6 +421,7 @@ async def _pose_every_kind(lesson: int) -> list[str]:
     line = {"x": {"label": "x"}, "y": {"label": "y"}, "marks": [{"type": "line", "fn": "x", "domain": [0, 1]}]}
     sort = [quizzes.SortItem(text=f"item {n}", category="ab"[n % 2]) for n in range(6)]
     replies = [await practice.pose_challenge(lesson, "Try.", form="case", helper="Help.")]
+    (db.workspace(db.course(db.lesson(lesson)["course_id"])["slug"]) / "part.glb").write_bytes(glb("hub"))
     [solved] = db.blocks(lesson)
     db.set_block_data(solved["id"], {**solved["data"], "solved": True})
     return replies + [
@@ -438,6 +440,7 @@ async def _pose_every_kind(lesson: int) -> list[str]:
         await visuals.add_plot(lesson, "Plot.", line, "alt", teaches),
         await visuals.add_widget(lesson, "Widget.", slider, "alt", teaches),
         await visuals.add_board(lesson, "script", teaches),
+        await visuals.add_model(lesson, "part.glb", "Model.", "alt", {"hub": "Hub"}, teaches),
         await language.add_reading(lesson, "Title", "Das ist ein Haus.", "de-DE", [], names=["Haus"]),
         await language.pose_vocab_check(lesson, "de"),
     ]
@@ -463,9 +466,12 @@ async def _pose_in_other_lessons(course: int, source: int) -> tuple[list[str], l
 
 
 def _unclassified(lessons: list[int]) -> set[tuple[str, str]]:
-    # an exercise's starter files ship as the version's files, a quiz's card by its key, a figure as its drawing, without its answers
+    # an exercise's starter files ship as the version's files, a quiz's card by its key, a figure as its drawing, without its
+    # answers, a model's file as an asset
     kept_back = {*db._RECORD, "card_id", "starter", "previous", "unanswered"}
-    return {(b["kind"], f) for x in lessons for b in db.blocks(x) for f in b["data"] or {} if f not in {*bundle.SHIPPED[b["kind"]], *kept_back}}
+    as_asset = {"model": {"url"}}
+    return {(b["kind"], f) for x in lessons for b in db.blocks(x) for f in b["data"] or {}
+            if f not in {*bundle.SHIPPED[b["kind"]], *kept_back, *as_asset.get(b["kind"], ())}}
 
 
 def test_every_field_the_posing_tools_give_a_block_is_named_as_shipped_or_kept_back(places, monkeypatch):
