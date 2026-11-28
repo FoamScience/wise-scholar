@@ -26,6 +26,7 @@ const LESSON_AREA_TOOLS = [
   'add_animation',
   'add_plot',
   'add_widget',
+  'add_model',
   'pose_writing',
   'pose_vocab_check',
   'pose_speaking',

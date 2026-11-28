@@ -1,0 +1,58 @@
+"""3D models shown in lessons: a GLB from the course workspace whose named nodes are the parts the lesson talks about."""
+
+import hashlib
+import re
+from collections import Counter
+from pathlib import Path
+
+from pygltflib import GLTF2
+
+from . import course_files, db
+
+MODELS = db.DB_PATH.parent / "models"
+MAX_BYTES = 20_000_000
+MAX_PARTS = 40
+DIGEST = re.compile(r"[0-9a-f]{64}")
+
+
+def load(workspace: Path, file: str) -> tuple[bytes, list[str]]:
+    """The GLB's bytes and the names of its nodes, in file order; raises ValueError when it cannot be shown."""
+    raw = course_files.read_bytes(workspace, file, MAX_BYTES)
+    if raw is None:
+        raise ValueError(f"{file} is not a file in the workspace")
+    if len(raw) > MAX_BYTES:
+        raise ValueError(f"{file} is over {MAX_BYTES // 1_000_000} MB; decimate it or show fewer parts")
+    try:
+        gltf = GLTF2.load_from_bytes(raw)
+    except Exception as e:
+        raise ValueError(f"{file} is not a binary glTF (.glb): {e}") from None
+    if not gltf.meshes:
+        raise ValueError(f"{file} has no meshes")
+    return raw, [n.name for n in gltf.nodes if n.name]
+
+
+def parts(names: list[str], labels: dict[str, str]) -> list[dict]:
+    """The labelled parts in the order given; raises ValueError naming a node the file does not have."""
+    if twice := sorted(n for n, k in Counter(names).items() if k > 1 and n in labels):
+        raise ValueError(f"more than one node is named {', '.join(twice)}; give each part its own name")
+    if not 1 <= len(labels) <= MAX_PARTS:
+        raise ValueError(f"parts names 1 to {MAX_PARTS} nodes")
+    if missing := [node for node in labels if node not in names]:
+        raise ValueError(f"no node named {', '.join(missing)}; the file's named nodes are: {', '.join(names) or 'none'}")
+    if blank := [node for node, label in labels.items() if not label.strip()]:
+        raise ValueError(f"node {', '.join(blank)} needs a label")
+    return [{"node": node, "label": label.strip()} for node, label in labels.items()]
+
+
+def path(digest: str) -> Path:
+    return MODELS / f"{digest}.glb"
+
+
+def store(raw: bytes) -> str:
+    """Keep the shown file apart from the workspace, named by its sha256 so copies of a lesson share it and a later
+    change in the workspace does not change the lesson; returns its URL."""
+    digest = hashlib.sha256(raw).hexdigest()
+    MODELS.mkdir(parents=True, exist_ok=True)
+    if not path(digest).exists():
+        path(digest).write_bytes(raw)
+    return f"/api/models/{digest}.glb"

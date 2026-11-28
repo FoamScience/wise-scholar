@@ -62,6 +62,16 @@ def read_text(workspace: Path, path: str) -> str | None:
         return f.read(READ_LIMIT).decode(errors="replace")
 
 
+def read_bytes(workspace: Path, path: str, limit: int) -> bytes | None:
+    """The bytes of a regular file in the workspace, up to limit + 1 so a caller sees when it is larger; None when
+    there is none or the path leaves the workspace."""
+    fd = _open(workspace, path, write=False)
+    if fd is None:
+        return None
+    with os.fdopen(fd, "rb") as f:
+        return f.read(limit + 1)
+
+
 def editable_text(workspace: Path, path: str) -> str | None:
     """The text of a file that survives being edited and saved whole: not cut at READ_LIMIT and valid UTF-8."""
     fd = _open(workspace, path, write=False)

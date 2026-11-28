@@ -19,6 +19,7 @@ import type { QuizData } from './Quiz'
 import { ReadingCard, VocabCheckCard } from './Language'
 import type { ReadingData } from './Language'
 import { PodcastCard } from './Podcast'
+import { ModelCard } from './Model'
 import { blockKey, challengeLabel, pendingPhotos, solutionOf, starterOf } from './course'
 import { PlacementAreas } from './Areas'
 import { FileDiff } from './FileDiff'
@@ -793,6 +794,8 @@ function ShownCard(props: CardProps) {
       <WidgetCard key={b.id} id={b.id} title={b.markdown} data={b.data} onTry={authored ? undefined : (at) => props.post(`/api/blocks/${b.id}/widget`, { at })} />
     ) : b.kind === 'figure' ? (
       <FigureCard key={b.id} id={b.id} caption={b.markdown} data={b.data} sketched={features.sketched} disabled={lesson.running} onRestore={() => props.post(`/api/blocks/${b.id}/restore`, {})} onAsk={authored || lesson.replay ? undefined : (part, question, parts) => props.post(`/api/blocks/${b.id}/ask`, { part, question, parts })} />
+    ) : b.kind === 'model' ? (
+      <ModelCard key={b.id} id={b.id} caption={b.markdown} data={b.data} />
     ) : b.kind === 'board' ? (
       <InkBoardCard key={b.id} id={b.id} caption={b.markdown} data={b.data} disabled={lesson.running} onAsk={authored || lesson.replay ? undefined : (part, question) => props.post(`/api/blocks/${b.id}/ask`, { part, question })} />
     ) : b.kind === 'placement' ? (
