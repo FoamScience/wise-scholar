@@ -285,6 +285,7 @@
       "modelPickPart": "Click the part of the model you mean, or its name.",
       "modelFailed": "The model did not load: {{error}}",
       "modelLegend": "Colours show {{field}}",
+      "modelHide": "Hide {{part}}",
       "roleplayDone": "Role-play finished",
       "widgetReset": "Back to the start",
       "widgetPin": "Pin to compare",

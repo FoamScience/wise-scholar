@@ -474,6 +474,7 @@ async def model_help(recipe: str = "") -> str:
 
 async def add_model(
     lesson_id: int, file: str, caption: str, alt: str, parts: dict[str, str], teaches: figures.Teaches, legend: models.Legend | None = None,
+    hidden: list[str] | None = None,
 ) -> str:
     """Show a 3D model the learner turns, takes apart and cuts open: a .glb in the course workspace, made by a
     program there (an OCCT or CadQuery export, a mesh the learner's own pipeline wrote; read model_help first). Use
@@ -489,6 +490,8 @@ async def add_model(
     the claim. Each view the learner stops at reaches you as a `[model ID]` line on your next turn.
     legend: only for a file whose vertices are coloured by a field (the colourmap recipe): the field, its unit and the
     min and max the program printed; the learner sees it as a colour bar under the model.
+    hidden: node names among parts that start hidden, as a shroud or casing that covers the parts the idea is in; the
+    learner shows them again with the eye beside the label. The book, hand-outs and view_model draw the model whole.
     """
     lesson = db.lesson(lesson_id)
     if not lesson:
@@ -501,7 +504,9 @@ async def add_model(
         purpose = figures.teaching(teaches)
         raw, names = models.load(db.workspace(lesson["slug"]), file)
         shown = models.parts(names, parts)
-        key = {"legend": models.legend(legend)} if legend else {}
+        extra = {"legend": models.legend(legend)} if legend else {}
+        if hidden:
+            extra["hidden"] = models.hidden_parts(shown, hidden)
         coloured = models.coloured(raw)
         if legend and not coloured:
             raise ValueError(
@@ -510,7 +515,7 @@ async def add_model(
             )
     except ValueError as e:
         return f"error: {e}"
-    block = models.add(lesson_id, caption, raw, {"parts": shown, "alt": alt.strip(), "teaches": purpose, **key})
+    block = models.add(lesson_id, caption, raw, {"parts": shown, "alt": alt.strip(), "teaches": purpose, **extra})
     _show(lesson, block)
     said = [f"shown as model {block['id']}"]
     if coloured and not legend:

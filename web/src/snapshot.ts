@@ -11,7 +11,7 @@ const sized = () => canvas.width === Math.floor(canvas.clientWidth * devicePixel
 build(canvas, `/api/models/${location.hash.slice(1)}.glb`, [], () => {}, new AbortController().signal)
   .then(async (built) => {
     while (!sized()) await frame()
-    built!.stage.paint(null)
+    built!.stage.paint(null, [])
     built!.stage.pose(0, 0, 'x')
   })
   .catch((e: Error) => (document.body.dataset.error = e.message || String(e)))

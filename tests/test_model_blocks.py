@@ -65,7 +65,12 @@ def test_the_tool_shows_the_named_parts_and_keeps_its_own_copy():
     assert block["data"]["parts"] == [{"node": "blade 1", "label": "Blade"}, {"node": "hub", "label": "Hub"}]
     digest = hashlib.sha256((workspace / "impeller.glb").read_bytes()).hexdigest()
     assert block["data"]["url"] == f"/api/models/{digest}.glb"
-    assert "legend" not in block["data"]
+    assert "legend" not in block["data"] and "hidden" not in block["data"]
+    hide = lambda hidden: asyncio.run(visual_tools.add_model(lesson, "impeller.glb", "Impeller", "an impeller", {"blade 1": "Blade", "hub": "Hub"}, teaches, hidden=hidden))  # noqa: E731
+    assert hide(["shroud"]) == "error: hidden names shroud, not one of the parts: blade 1, hub"
+    assert hide(["hub", "blade 1"]) == "error: hidden names every part, so the model would show nothing; leave at least one part shown"
+    assert hide(["hub"]).startswith("shown as model")
+    assert [b for b in db.blocks(lesson) if b["kind"] == "model"][-1]["data"]["hidden"] == ["hub"]
     assert app._record_line(block).startswith(f"[block {block['id']}, model] Impeller")
 
     (workspace / "flow.glb").write_bytes(glb("hub", coloured=True))
@@ -119,9 +124,15 @@ def test_the_views_the_learner_stops_at_and_a_question_about_a_part_reach_the_tu
         assert look(part="hub", axis="z") == {"tried": 1}
         assert look(part="blade 1", spread=0.4, cut=0.30000000000000004, axis="y") == {"tried": 2}
         assert look() == {"tried": 3}
+        with pytest.raises(app.HTTPException, match="no such part"):
+            look(hidden=["shroud"])
+        with pytest.raises(app.HTTPException, match="at least one part of the model stays shown"):
+            look(hidden=["blade 1", "hub"])
+        assert look(hidden=["blade 1"]) == {"tried": 4}
         assert app._widget_tries(lesson) == [
             f"[model {block['id']}] The learner looked at it this way, in order: picked 'Hub'; "
-            "picked 'Blade', taken apart 40%, cut 30% of the way in from the +y side; no part picked"
+            "picked 'Blade', taken apart 40%, cut 30% of the way in from the +y side; no part picked; "
+            "no part picked, hiding 'Blade'"
         ]
         assert app._widget_tries(lesson) == []
 

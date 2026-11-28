@@ -94,10 +94,23 @@ def parts(names: list[str], labels: dict[str, str]) -> list[dict]:
     return [{"node": node, "label": label.strip()} for node, label in labels.items()]
 
 
+def hidden_parts(parts: list[dict], nodes: list[str]) -> list[str]:
+    """The hidden nodes in the parts' order; raises ValueError for a node that is not a part or when every part is hidden."""
+    names = [p["node"] for p in parts]
+    if unknown := [node for node in nodes if node not in names]:
+        raise ValueError(f"hidden names {', '.join(unknown)}, not one of the parts: {', '.join(names)}")
+    if set(names) <= set(nodes):
+        raise ValueError("hidden names every part, so the model would show nothing; leave at least one part shown")
+    return [node for node in names if node in nodes]
+
+
 def describe(parts: list[dict], view: dict) -> str:
-    """A view of the model the learner settled on: the part they picked, how far apart and how far cut open."""
+    """A view of the model the learner settled on: the part they picked, the parts hidden, how far apart and how far
+    cut open."""
     picked = next((p["label"] for p in parts if p["node"] == view["part"]), None)
     said = [f"picked {picked!r}" if picked else "no part picked"]
+    if gone := [repr(p["label"]) for p in parts if p["node"] in view.get("hidden", [])]:
+        said.append(f"hiding {', '.join(gone)}")
     if view["spread"]:
         said.append(f"taken apart {view['spread']:.0%}")
     if view["cut"]:

@@ -25,8 +25,10 @@ class BoardPart(BaseModel):
 
 
 class ModelView(BaseModel):
-    """How the learner has a 3D model on screen: the part picked (a node name), how far apart and how far cut open."""
+    """How the learner has a 3D model on screen: the part picked and the parts hidden (node names), how far apart and
+    how far cut open."""
     part: str | None = Field(default=None, max_length=models.NAME_CHARS)
+    hidden: list[Annotated[str, Field(max_length=models.NAME_CHARS)]] = Field(default=[], max_length=models.MAX_PARTS)
     spread: float = Field(ge=0, le=1)
     cut: float = Field(ge=0, le=models.MAX_CUT)
     axis: Literal["x", "y", "z"]
@@ -883,10 +885,15 @@ def _model_part(block: dict, node: str) -> dict:
 
 
 def _view(block: dict, view: ModelView) -> ModelView:
-    """The view as stored: a named part the model has, settings rounded to the sliders' steps."""
-    if view.part is not None:
-        _model_part(block, view.part)
-    return view.model_copy(update={"spread": round(view.spread, 2), "cut": round(view.cut, 2)})
+    """The view as stored: named parts the model has, hidden ones in the parts' order with at least one part shown,
+    settings rounded to the sliders' steps."""
+    for node in [*([view.part] if view.part is not None else []), *view.hidden]:
+        _model_part(block, node)
+    try:
+        hidden = models.hidden_parts(block["data"]["parts"], view.hidden)
+    except ValueError:
+        raise HTTPException(422, "at least one part of the model stays shown") from None
+    return view.model_copy(update={"hidden": hidden, "spread": round(view.spread, 2), "cut": round(view.cut, 2)})
 
 
 @app.post("/api/blocks/{block_id}/model")

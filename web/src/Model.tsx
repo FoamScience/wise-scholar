@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AskPart, Limits } from './Figure'
 import type { Teaches } from './Figure'
@@ -13,7 +14,8 @@ import type { Axis, Part, Stage } from './modelStage'
 
 /** What the file's vertex colours stand for: one field painted with viridis from min to max. */
 export type Legend = { field: string; unit: string; min: number; max: number }
-export type ModelData = { url: string; parts: Part[]; alt: string; teaches?: Teaches; legend?: Legend }
+/** hidden: the parts' node names that start hidden. */
+export type ModelData = { url: string; parts: Part[]; alt: string; teaches?: Teaches; legend?: Legend; hidden?: string[] }
 /** matplotlib's viridis, the colour map the colourmap recipe paints with. */
 const VIRIDIS = 'linear-gradient(to right, #440154 0%, #472d7b 12.5%, #3b528b 25%, #2c728e 37.5%, #21918c 50%, #28ae80 62.5%, #5ec962 75%, #addc30 87.5%, #fde725 100%)'
 
@@ -31,8 +33,23 @@ function ColourBar({ legend }: { legend: Legend }) {
     </figure>
   )
 }
-/** What the learner has on screen; part is a node name. */
-export type ModelView = { part: string | null; spread: number; cut: number; axis: Axis }
+/** What the learner has on screen; part and hidden are node names. */
+export type ModelView = { part: string | null; hidden: string[]; spread: number; cut: number; axis: Axis }
+/** The part picked and the parts hidden, as indices into the parts; a picked part is never hidden. */
+export type Shown = { picked: number | null; hidden: number[] }
+
+export function pickPart(shown: Shown, part: number | null): Shown {
+  return { picked: part, hidden: shown.hidden.filter((i) => i !== part) }
+}
+
+export function toggleHidden(shown: Shown, part: number): Shown {
+  if (shown.hidden.includes(part)) return { ...shown, hidden: shown.hidden.filter((i) => i !== part) }
+  return { picked: shown.picked === part ? null : shown.picked, hidden: [...shown.hidden, part].sort((a, b) => a - b) }
+}
+
+export function modelView(parts: Part[], shown: Shown, spread: number, cut: number, axis: Axis): ModelView {
+  return { part: shown.picked === null ? null : parts[shown.picked].node, hidden: shown.hidden.map((i) => parts[i].node), spread, cut, axis }
+}
 
 /** onView hears each view the learner stops at; onAsk sends a question about a part, with the view it was asked from. */
 export function ModelCard(props: { id: number; caption: string; data: unknown; disabled?: boolean; onView?: (view: ModelView) => void; onAsk?: (part: string, question: string, view: ModelView) => void }) {
@@ -42,7 +59,8 @@ export function ModelCard(props: { id: number; caption: string; data: unknown; d
   const canvas = useRef<HTMLCanvasElement | null>(null)
   const [stage, setStage] = useState<Stage | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [picked, setPicked] = useState<number | null>(null)
+  const [shown, setShown] = useState<Shown>(() => ({ picked: null, hidden: d.parts.flatMap((p, i) => (d.hidden?.includes(p.node) ? [i] : [])) }))
+  const { picked, hidden } = shown
   // the part a term in the lesson text points at, shown over the learner's own pick while it lasts
   const [lit, setLit] = useState<number | null>(null)
   const [spread, setSpread] = useState(0)
@@ -52,16 +70,20 @@ export function ModelCard(props: { id: number; caption: string; data: unknown; d
   const [asking, setAsking] = useState<number | null>(null)
   const touched = useRef(false)
   const theme = useTheme()
-  const view: ModelView = { part: picked === null ? null : d.parts[picked].node, spread, cut, axis }
+  const view = modelView(d.parts, shown, spread, cut, axis)
 
   const touch = () => (touched.current = true)
   const pick = (part: number | null) => {
     touch()
-    setPicked(part)
+    setShown((now) => pickPart(now, part))
     if ((picking || asking !== null) && part !== null) {
       setAsking(part)
       setPicking(false)
     }
+  }
+  const hide = (part: number) => {
+    touch()
+    setShown((now) => toggleHidden(now, part))
   }
   const slide = (set: (value: number) => void, value: string) => {
     touch()
@@ -107,7 +129,7 @@ export function ModelCard(props: { id: number; caption: string; data: unknown; d
     return () => el.removeEventListener(PART_LIT, hear)
   }, [d.parts])
 
-  useEffect(() => stage?.paint(lit ?? picked), [stage, lit, picked, theme])
+  useEffect(() => stage?.paint(lit ?? picked, hidden), [stage, lit, picked, hidden, theme])
   useEffect(() => stage?.pose(spread, cut, axis), [stage, spread, cut, axis])
 
   // a view still waiting out its stop when the card goes is sent then
@@ -139,9 +161,14 @@ export function ModelCard(props: { id: number; caption: string; data: unknown; d
       {d.legend && <ColourBar legend={d.legend} />}
       <div className="flex flex-wrap gap-2 print:hidden" role="group" aria-label={t('block.modelParts')}>
         {d.parts.map((p, i) => (
-          <Button key={p.node} data-part={p.node} className="[&.part-on]:ring-2 [&.part-on]:ring-ring" variant={picked === i ? 'default' : 'outline'} size="sm" aria-pressed={picked === i} onClick={() => pick(picked === i ? null : i)}>
-            {p.label}
-          </Button>
+          <span key={p.node} className="flex">
+            <Button data-part={p.node} className={`rounded-e-none [&.part-on]:ring-2 [&.part-on]:ring-ring ${hidden.includes(i) ? 'text-ink-2 line-through' : ''}`} variant={picked === i ? 'default' : 'outline'} size="sm" aria-pressed={picked === i} onClick={() => pick(picked === i ? null : i)}>
+              {p.label}
+            </Button>
+            <Button className="-ms-px rounded-s-none" variant="outline" size="icon-sm" aria-pressed={hidden.includes(i)} aria-label={t('block.modelHide', { part: p.label })} title={t('block.modelHide', { part: p.label })} onClick={() => hide(i)}>
+              {hidden.includes(i) ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+            </Button>
+          </span>
         ))}
       </div>
       <div className="grid grid-cols-[minmax(8rem,auto)_1fr] items-center gap-x-3 print:hidden">
