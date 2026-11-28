@@ -28,8 +28,16 @@ PRETEST_CHARS = 700
 TOOL_CALLS_PER_TURN = int(os.environ.get("WISE_SCHOLAR_TOOL_CALLS", "80"))
 
 
+# Blocks the learner answers next.
+CARD_KINDS = ("challenge", "exercise", "quiz", "question", "vocab", "speaking", "network")
+
+
 def _show(lesson: dict, block: dict, event: str = "block.added") -> None:
+    """Publishes the block; a new card the learner answers next closes the turn's chat, so a recap written after it
+    never reaches the reply. A keyed lesson goes on past its cards."""
     hub.publish(lesson["course_id"], {"type": event, "lesson_id": lesson["id"], "block": block})
+    if event == "block.added" and block["kind"] in CARD_KINDS and not keyed(lesson):
+        close_turn(lesson["id"])
 
 
 def _patch_block(challenge_id: int, change: dict, locked: dict | None = None) -> None:
@@ -170,8 +178,8 @@ _calling: ContextVar[dict | None] = ContextVar("calling", default=None)
 # courses, a recap turn writes the story of a finished course, a contribute turn searches GitHub for open-source work
 # that puts a finished course to use, a gist turn writes a finished lesson's gist board; each may call only its own
 # tools, and a lesson turn may call none of them.
-# lesson_id, or (kind, lesson_id) -> {"token", "calls", "lesson_id", "course_id", "kind", "asked"}; asked: the block a
-# question on which started the turn, None in any other turn
+# lesson_id, or (kind, lesson_id) -> {"token", "calls", "lesson_id", "course_id", "kind", "asked", "closed"}; asked: the
+# block a question on which started the turn, None in any other turn; closed: set once the turn's chat is dropped
 turns: dict[int | tuple[str, int], dict] = {}
 _ID_ARGUMENTS = ("lesson_id", "course_id", "challenge_id", "quiz_id", "block_id")
 
@@ -192,6 +200,10 @@ def close_turn(lesson_id: int) -> None:
 
 def turn_closed(lesson_id: int) -> bool:
     return bool(turns.get(lesson_id, {}).get("closed"))
+
+
+def reopen_turn(lesson_id: int) -> None:
+    turns.get(lesson_id, {}).pop("closed", None)
 
 
 def turn_ended(key: int | tuple[str, int]) -> None:
