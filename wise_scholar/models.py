@@ -2,6 +2,7 @@
 
 import hashlib
 import re
+import threading
 from collections import Counter
 from pathlib import Path
 
@@ -64,9 +65,12 @@ def path(digest: str) -> Path:
 
 def store(raw: bytes) -> str:
     """Keep the shown file apart from the workspace, named by its sha256 so copies of a lesson share it and a later
-    change in the workspace does not change the lesson; returns its URL."""
+    change in the workspace does not change the lesson; returns its URL. A file already there is kept only when it
+    holds those bytes, and one is written whole or not at all."""
     digest = hashlib.sha256(raw).hexdigest()
     MODELS.mkdir(parents=True, exist_ok=True)
-    if not path(digest).exists():
-        path(digest).write_bytes(raw)
+    if not path(digest).exists() or hashlib.sha256(path(digest).read_bytes()).hexdigest() != digest:
+        part = path(digest).with_name(f"{digest}.{threading.get_ident()}.part")
+        part.write_bytes(raw)
+        part.replace(path(digest))
     return f"/api/models/{digest}.glb"

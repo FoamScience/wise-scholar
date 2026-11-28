@@ -59,6 +59,12 @@ def publish_version(course_id: int, body: Publish) -> dict:
             raise HTTPException(409, "wait for the check of this course to finish before publishing")
         return bundle.publish(course_id, notes=body.notes, licence=body.licence, forkable=body.forkable, sources=body.sources,
                               source_dir=core.SOURCES, store=core.VERSIONS, again=waited)
+    except bundle.TooLarge as e:
+        log.warning("version not published: %s", e)
+        raise HTTPException(413, "this version is too large to share; ship fewer sources or smaller 3D models") from None
+    except bundle.Unpublishable as e:
+        log.warning("version of course %s not published: %s", course_id, e)
+        raise HTTPException(409, "a 3D model in this course has lost its file; show it again or remove it before publishing") from None
     finally:
         turn.release()
 

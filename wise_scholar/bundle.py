@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import re
+import struct
 import uuid
 import zipfile
 from datetime import datetime, timezone
@@ -18,8 +19,9 @@ from typing import Annotated, Literal
 from urllib.parse import unquote
 
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
+from pygltflib import GLTF2
 
-from . import board, challenge, course_files, db, figures, widgets, wiseboard
+from . import board, challenge, course_files, db, figures, models, widgets, wiseboard
 
 SCHEMA = 1
 LICENCES = ("CC-BY-SA-4.0", "CC-BY-4.0", "CC-BY-NC-SA-4.0", "all-rights-reserved")
@@ -39,6 +41,7 @@ SHIPPED = {
     "reading": ("title", "lang", "glossary", "added", "targets", "known", "story", "episode", "imported"),
     "vocab": ("lang", "rounds", "current", "tier", "imported"),
     "board": ("script", "doc", "teaches", "gist", "imported"),
+    "model": ("glb", "parts", "alt", "teaches", "imported"),
 }
 BLOCK_KINDS = tuple(SHIPPED)
 LESSON_PHASES = ("lesson", "practice")
@@ -202,6 +205,8 @@ def _block_data(block: dict, card_keys: dict[int, str], authored: bool = False) 
         data["max_hints"] = locked["max_hints"]  # the locked hints stay here, and the length they gave the ladder
     if block["kind"] == "quiz":
         data |= db.locked(block["id"])  # a fork ships an imported quiz as it came, answered or not
+    if block["kind"] == "model":
+        data["glb"] = Path(raw.get("url") or "").stem
     return data
 
 
@@ -341,6 +346,9 @@ def _lesson_blocks(lesson_id: int, card_keys: dict[int, str], workspace: Path, f
         if b["kind"] not in BLOCK_KINDS:
             continue
         data = _block_data(b, card_keys, authored)
+        if b["kind"] == "model" and not (models.DIGEST.fullmatch(data["glb"]) and models.path(data["glb"]).exists()):
+            title = db.row("SELECT title FROM lessons WHERE id = ?", lesson_id)["title"]
+            raise Unpublishable(f"the 3D model {b['markdown']!r} in the lesson {title!r} has lost its file")
         if b["kind"] == "exercise":
             starters, _ = _starters(b, workspace)
             files.update(starters)
@@ -392,6 +400,8 @@ def build(
         "sources": _chosen_sources(course_id, sources, source_dir, asset),
         "setup": setup_commands(course_id),
     }
+    for digest in {b["data"]["glb"] for x in lessons for b in x["blocks"] if b["kind"] == "model"}:
+        asset(models.path(digest).read_bytes())
     stale = [e["id"] for e in edits if not apply_edit(manifest, assets, e)]
     _hash_units(manifest)
     Manifest.model_validate(manifest)
@@ -415,7 +425,9 @@ def _capstone_rows(course_id: int, unit_keys: dict[int, str]) -> list[dict]:
 # --- Edits: exact replacements the author accepted for the version, never made in the course itself -----------------
 EDIT_TARGETS = ("block", "card", "file", "course", "summary")
 COURSE_FIELDS = ("topic", "details", "cover_alt")
-_NOT_TEXT = ("svg", "card", "variant_of")  # a figure's drawing and the keys of a quiz's card and a variant's original are not read or edited as text
+# a figure's drawing, the keys of a quiz's card and a variant's original, and a model's file and node names are not read or
+# edited as text
+_NOT_TEXT = ("svg", "card", "variant_of", "glb", "node")
 BOARD_INK = ("doc", "script")  # nor a board's script and ink
 
 
@@ -535,6 +547,14 @@ def accepted_edits(course_id: int) -> list[dict]:
     return db.rows("SELECT * FROM publish_edits WHERE course_id = ? AND status = 'accepted' ORDER BY id", course_id)
 
 
+class TooLarge(ValueError):
+    """A version over the size a bundle may have, which no one could import."""
+
+
+class Unpublishable(ValueError):
+    """A version that cannot carry a block the course shows: a 3D model whose file is gone."""
+
+
 def publish(course_id: int, *, notes: str, licence: str, forkable: bool, sources: list[int], source_dir: Path, store: Path,
             again: bool = False) -> dict:
     """Freeze the course as its next version, with the edits the author accepted: the bundle lands in store, named by
@@ -544,6 +564,7 @@ def publish(course_id: int, *, notes: str, licence: str, forkable: bool, sources
     if again and (latest := _unchanged(course_id, manifest, store)):
         return {"hash": latest["hash"], "number": latest["number"], "size": (store / f"{latest['hash']}.zip").stat().st_size, "stale": len(stale)}
     version_hash, data = pack(manifest, assets)
+    _open_zip(data)
     store.mkdir(parents=True, exist_ok=True)
     (store / f"{version_hash}.zip").write_bytes(data)
     v = manifest["version"]
@@ -605,14 +626,14 @@ def _check_units(manifest: Manifest) -> None:
 def _open_zip(data: bytes) -> tuple[zipfile.ZipFile, list[str]]:
     """The bundle's zip and its file names, once its size, its count and its names are a bundle's."""
     if len(data) > BUNDLE_LIMIT:
-        raise ValueError("the bundle is larger than 256 MB")
+        raise TooLarge("the bundle is larger than 256 MB")
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
         raise ValueError("not a course bundle (not a zip file)") from None
     infos = z.infolist()
     if len(infos) > ASSETS_LIMIT + 1 or sum(i.file_size for i in infos) > UNPACKED_LIMIT:
-        raise ValueError("the bundle holds too much")
+        raise TooLarge("the bundle holds too much")
     names = [i.filename for i in infos]
     if "manifest.json" not in names or any(n != "manifest.json" and not _ASSET.fullmatch(n) for n in names):
         raise ValueError("not a course bundle (unexpected files inside)")
@@ -639,7 +660,39 @@ def unpack(data: bytes) -> tuple[str, Manifest, dict[str, bytes]]:
     if missing := named - assets.keys():
         raise ValueError(f"{len(missing)} assets the manifest names are missing")
     _check_units(manifest)
+    _check_models(manifest, assets)
     return sha(body), manifest, assets
+
+
+def _model_blocks(manifest: Manifest) -> list[Block]:
+    return [b for x in manifest.lessons for b in x.blocks if b.kind == "model"]
+
+
+def _check_models(manifest: Manifest, assets: dict[str, bytes]) -> None:
+    """Every model names a GLB the bundle holds, with a mesh and a node for each part it labels."""
+    for b in _model_blocks(manifest):
+        data = b.data or {}
+        raw = assets.get(data.get("glb")) if isinstance(data.get("glb"), str) else None
+        if raw is None or len(raw) > models.MAX_BYTES:
+            raise ValueError("a model names a file the bundle does not hold")
+        parts = data.get("parts")
+        if not isinstance(parts, list) or not all(isinstance(p, dict) and isinstance(p.get("node"), str) and isinstance(p.get("label"), str) for p in parts):
+            raise ValueError("a model's parts are not node names with labels")
+        labels = {p["node"]: p["label"] for p in parts}
+        if len(labels) < len(parts):
+            raise ValueError("a model labels a node twice")
+        try:
+            gltf = GLTF2.load_from_bytes(raw)
+        except (struct.error, ValueError, OSError, TypeError, KeyError):
+            gltf = None
+        if gltf is None or not gltf.meshes:
+            raise ValueError("a model is not a binary glTF with a mesh")
+        models.parts([n.name for n in gltf.nodes if n.name], labels)
+
+
+def _write_models(manifest: Manifest, assets: dict[str, bytes]) -> None:
+    for b in _model_blocks(manifest):
+        models.store(assets[b.data["glb"]])
 
 
 def _clean_completions(completions: object) -> list[dict]:
@@ -687,7 +740,10 @@ def _clean_block(block: Block, card_ids: dict[str, int]) -> dict | None:
         data = {"spec": data.get("spec"), "widget": widgets.resolve(data.get("spec")), "alt": str(data.get("alt", ""))[:2000]}
     if block.kind == "board":
         data = _clean_board(data)
-    if block.kind in ("figure", "plot", "widget", "board") and isinstance(teaches, dict):
+    if block.kind == "model":
+        data = {"url": f"/api/models/{data['glb']}.glb", "parts": [{"node": p["node"], "label": p["label"].strip()} for p in data["parts"]],
+                "alt": str(data.get("alt", ""))[:2000]}
+    if block.kind in ("figure", "plot", "widget", "board", "model") and isinstance(teaches, dict):
         data["teaches"] = {k: str(teaches.get(k, ""))[:figures.TEACHES_CHARS] for k in figures.Teaches.model_fields}
     if block.kind == "exercise" and "completions" in data:
         data["completions"] = _clean_completions(data["completions"])
@@ -919,6 +975,7 @@ def install(profile_id: int, version_hash: str, manifest: Manifest, assets: dict
         _add_capstones(course_id, manifest, unit_ids)
         _add_content(course_id, manifest, assets, None, unit_ids)
         source_files = _add_sources(course_id, manifest, assets, source_dir)
+        _write_models(manifest, assets)
         db.conn.execute("COMMIT")
     except Exception:
         db.conn.execute("ROLLBACK")
@@ -1062,6 +1119,7 @@ def upgrade(course_id: int, version_hash: str, new: Manifest, assets: dict[str, 
         _add_content(course_id, new, assets, redo | (set() if plan["loose"] else {None}), unit_ids, kept_variants)
         _update_course(course, version_hash, new, old)
         source_files = _add_sources(course_id, new, assets, source_dir, {s["name"] for s in db.sources(course_id)})
+        _write_models(new, assets)
         db.conn.execute("COMMIT")
     except Exception:
         db.conn.execute("ROLLBACK")
