@@ -1,7 +1,9 @@
 """3D models shown in lessons: a GLB from the course workspace whose named nodes are the parts the lesson talks about."""
 
 import hashlib
+import logging
 import re
+import sqlite3
 import threading
 from collections import Counter
 from pathlib import Path
@@ -74,3 +76,43 @@ def store(raw: bytes) -> str:
         part.write_bytes(raw)
         part.replace(path(digest))
     return f"/api/models/{digest}.glb"
+
+
+log = logging.getLogger(__name__)
+
+
+def add(lesson_id: int, caption: str, raw: bytes, data: dict) -> dict:
+    """The model block, its file stored under the same write lock as the block is added, so a cleanup cannot remove a
+    file already on disk between the two."""
+    db.conn.execute("BEGIN IMMEDIATE")
+    try:
+        block = db.add_block(lesson_id, "model", caption, {"url": store(raw), **data})
+        db.conn.execute("COMMIT")
+    except Exception:
+        db.conn.execute("ROLLBACK")
+        raise
+    return block
+
+
+def urls(lesson_ids: list[int]) -> set[str]:
+    """The models the lessons show, read before their blocks are deleted."""
+    marks = ",".join("?" * len(lesson_ids))
+    return {r["url"] for r in db.rows(f"SELECT json_extract(data, '$.url') AS url FROM blocks WHERE kind = 'model' AND lesson_id IN ({marks})", *lesson_ids)}
+
+
+def remove_unnamed(urls: set[str]) -> None:
+    """Remove the GLB and picture of each model no block shows any more, once the delete has committed: a file is shared
+    by every lesson, copy and course showing the same bytes. The write lock waits out an install or upgrade whose
+    models are on disk before its blocks are committed. Never raises: what it cannot remove is logged and left."""
+    try:
+        db.conn.execute("BEGIN IMMEDIATE")
+        try:
+            for digest in {Path(url).stem for url in urls}:
+                shown = "SELECT 1 FROM blocks WHERE kind = 'model' AND json_extract(data, '$.url') LIKE ?"
+                if DIGEST.fullmatch(digest) and not db.row(shown, f"%/{digest}.glb"):
+                    path(digest).unlink(missing_ok=True)
+                    path(digest).with_suffix(".png").unlink(missing_ok=True)
+        finally:
+            db.conn.execute("COMMIT")
+    except (OSError, sqlite3.Error) as e:
+        log.warning("model files of %s not removed: %r", ", ".join(sorted(urls)), e)
