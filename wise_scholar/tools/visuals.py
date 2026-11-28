@@ -465,14 +465,16 @@ FETCH = {
 
 async def model_help(recipe: str = "") -> str:
     """How to make the .glb for add_model, to read before writing one: the guide, or the program of one recipe
-    (cadquery, ocp, mesh, field) that writes a GLB with named nodes."""
+    (cadquery, ocp, mesh, field, colourmap) that writes a GLB with named nodes."""
     try:
         return models.help_text(recipe.strip()).replace("{fetch}", FETCH[sandbox.networked()])
     except ValueError as e:
         return f"error: {e}"
 
 
-async def add_model(lesson_id: int, file: str, caption: str, alt: str, parts: dict[str, str], teaches: figures.Teaches) -> str:
+async def add_model(
+    lesson_id: int, file: str, caption: str, alt: str, parts: dict[str, str], teaches: figures.Teaches, legend: models.Legend | None = None,
+) -> str:
     """Show a 3D model the learner turns, takes apart and cuts open: a .glb in the course workspace, made by a
     program there (an OCCT or CadQuery export, a mesh the learner's own pipeline wrote; read model_help first). Use
     it only when the idea is in the shape's three dimensions (how surfaces meet, what hides behind what, a part's
@@ -485,6 +487,8 @@ async def add_model(lesson_id: int, file: str, caption: str, alt: str, parts: di
     the part in the nearest model or figure above the text that has one.
     caption, alt and teaches as for add_figure: notice says which part to pick or which view (exploded, cut) shows
     the claim. Each view the learner stops at reaches you as a `[model ID]` line on your next turn.
+    legend: only for a file whose vertices are coloured by a field (the colourmap recipe): the field, its unit and the
+    min and max the program printed; the learner sees it as a colour bar under the model.
     """
     lesson = db.lesson(lesson_id)
     if not lesson:
@@ -497,16 +501,29 @@ async def add_model(lesson_id: int, file: str, caption: str, alt: str, parts: di
         purpose = figures.teaching(teaches)
         raw, names = models.load(db.workspace(lesson["slug"]), file)
         shown = models.parts(names, parts)
+        key = {"legend": models.legend(legend)} if legend else {}
+        coloured = models.coloured(raw)
+        if legend and not coloured:
+            raise ValueError(
+                f"{file} gives its vertices no colours (COLOR_0), so a legend has nothing to explain; drop it or write "
+                "the file with the colourmap recipe"
+            )
     except ValueError as e:
         return f"error: {e}"
-    block = models.add(lesson_id, caption, raw, {"parts": shown, "alt": alt.strip(), "teaches": purpose})
+    block = models.add(lesson_id, caption, raw, {"parts": shown, "alt": alt.strip(), "teaches": purpose, **key})
     _show(lesson, block)
-    if not await model_snapshot.render(block["data"]["url"]):
-        return (
-            f"shown as model {block['id']}; no picture of it could be drawn, so the book, hand-outs and Obsidian export "
-            "print its alt text in its place: when the alt text does not say alone what the model shows, say it in the lesson text"
+    said = [f"shown as model {block['id']}"]
+    if coloured and not legend:
+        said.append(
+            "its vertices carry colours but no legend says what they stand for: add the model again with the legend the "
+            "program printed, or say in the lesson text what the colours mean"
         )
-    return f"shown as model {block['id']}"
+    if not await model_snapshot.render(block["data"]["url"]):
+        said.append(
+            "no picture of it could be drawn, so the book, hand-outs and Obsidian export print its alt text in its place: "
+            "when the alt text does not say alone what the model shows, say it in the lesson text"
+        )
+    return "; ".join(said)
 
 
 # A model is written by a program in the course workspace, so a server that runs no code offers neither tool.

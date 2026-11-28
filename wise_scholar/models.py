@@ -8,6 +8,7 @@ import threading
 from collections import Counter
 from pathlib import Path
 
+from pydantic import BaseModel, ConfigDict, Field
 from pygltflib import GLTF2
 
 from . import course_files, db
@@ -22,6 +23,31 @@ NAME_CHARS = 64
 # The node names a `#part-` link in the lesson text can carry (web/src/Md.tsx).
 LINKABLE = re.compile(r"[-\w]+", re.ASCII)
 RECIPES = Path(__file__).parent / "model_recipes"
+UNIT_CHARS = 16
+
+
+class Legend(BaseModel):
+    """What a model's vertex colours stand for: one field painted with viridis from min to max (the colourmap recipe)."""
+    model_config = ConfigDict(str_strip_whitespace=True)
+    field: str = Field(max_length=NAME_CHARS)
+    unit: str = Field("", max_length=UNIT_CHARS)
+    min: float = Field(allow_inf_nan=False)
+    max: float = Field(allow_inf_nan=False)
+
+
+def legend(given: Legend) -> dict:
+    """The legend as block data; raises ValueError without a field or with a range that is empty."""
+    if not given.field:
+        raise ValueError("legend needs the field's name")
+    if not given.min < given.max:
+        raise ValueError("legend needs a min below its max")
+    return given.model_dump()
+
+
+def coloured(raw: bytes) -> bool:
+    """Whether the GLB gives any mesh vertex colours (COLOR_0)."""
+    gltf = GLTF2.load_from_bytes(raw)
+    return any(p.attributes.COLOR_0 is not None for m in gltf.meshes for p in m.primitives)
 
 
 def recipes() -> list[str]:

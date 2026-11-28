@@ -14,19 +14,26 @@ from wise_scholar.routes import media  # noqa: E402
 from wise_scholar.tools import visuals as visual_tools  # noqa: E402
 
 
-def glb(*names: str) -> bytes:
-    """One triangle, placed once per named node."""
+def glb(*names: str, coloured: bool = False) -> bytes:
+    """One triangle, placed once per named node; coloured gives its vertices colours (COLOR_0)."""
     points = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+    colours = struct.pack("<9f", 1, 0, 0, 0, 1, 0, 0, 0, 1) if coloured else b""
     gltf = GLTF2(
         asset=Asset(version="2.0"),
         scenes=[Scene(nodes=list(range(len(names))))],
         nodes=[Node(name=n, mesh=0) for n in names],
-        meshes=[Mesh(primitives=[Primitive(attributes={"POSITION": 0})])],
-        accessors=[Accessor(bufferView=0, componentType=5126, count=3, type="VEC3", min=[0, 0, 0], max=[1, 1, 0])],
-        bufferViews=[BufferView(buffer=0, byteLength=len(points))],
-        buffers=[Buffer(byteLength=len(points))],
+        meshes=[Mesh(primitives=[Primitive(attributes={"POSITION": 0, **({"COLOR_0": 1} if coloured else {})})])],
+        accessors=[
+            Accessor(bufferView=0, componentType=5126, count=3, type="VEC3", min=[0, 0, 0], max=[1, 1, 0]),
+            *([Accessor(bufferView=1, componentType=5126, count=3, type="VEC3")] if coloured else []),
+        ],
+        bufferViews=[
+            BufferView(buffer=0, byteLength=len(points)),
+            *([BufferView(buffer=0, byteOffset=len(points), byteLength=len(colours))] if coloured else []),
+        ],
+        buffers=[Buffer(byteLength=len(points) + len(colours))],
     )
-    gltf.set_binary_blob(points)
+    gltf.set_binary_blob(points + colours)
     return b"".join(gltf.save_to_bytes())
 
 
@@ -58,7 +65,30 @@ def test_the_tool_shows_the_named_parts_and_keeps_its_own_copy():
     assert block["data"]["parts"] == [{"node": "blade 1", "label": "Blade"}, {"node": "hub", "label": "Hub"}]
     digest = hashlib.sha256((workspace / "impeller.glb").read_bytes()).hexdigest()
     assert block["data"]["url"] == f"/api/models/{digest}.glb"
+    assert "legend" not in block["data"]
     assert app._record_line(block).startswith(f"[block {block['id']}, model] Impeller")
+
+    (workspace / "flow.glb").write_bytes(glb("hub", coloured=True))
+    paint = lambda file="flow.glb", **legend: asyncio.run(visual_tools.add_model(  # noqa: E731
+        lesson, file, "Flow", "a flow", {"hub": "Hub"}, teaches, models.Legend(**legend) if legend else None,
+    ))
+    assert paint(field=" ", min=0, max=1) == "error: legend needs the field's name"
+    assert paint(field="speed", min=2, max=2) == "error: legend needs a min below its max"
+    assert models.Legend(field="speed", unit=f" {'m' * models.UNIT_CHARS} ", min=0, max=1).unit == "m" * models.UNIT_CHARS
+    with pytest.raises(ValueError, match=f"at most {models.UNIT_CHARS} characters"):
+        models.Legend(field="speed", unit="m" * (models.UNIT_CHARS + 1), min=0, max=1)
+    assert paint("impeller.glb", field="speed", min=0, max=1) == (
+        "error: impeller.glb gives its vertices no colours (COLOR_0), so a legend has nothing to explain; drop it or "
+        "write the file with the colourmap recipe"
+    )
+    reply = paint(field=" speed ", unit=" m/s", min=0, max=2.5)
+    painted = [b for b in db.blocks(lesson) if b["kind"] == "model"][-1]
+    assert reply == f"shown as model {painted['id']}"
+    assert painted["data"]["legend"] == {"field": "speed", "unit": "m/s", "min": 0, "max": 2.5}
+    reply = paint()
+    unexplained = [b for b in db.blocks(lesson) if b["kind"] == "model"][-1]
+    assert reply.startswith(f"shown as model {unexplained['id']}; its vertices carry colours but no legend says what they stand for")
+    assert "legend" not in unexplained["data"]
 
     (workspace / "impeller.glb").write_bytes(glb("hub"))
     assert media.model_glb(digest).path == models.path(digest)

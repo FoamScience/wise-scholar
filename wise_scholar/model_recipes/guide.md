@@ -7,6 +7,8 @@ fits the source of the shape, adapt it, and run it:
   code; names reach the GLB through an XCAF document.
 - mesh: triangle meshes you have or make (STL, OBJ, PLY, OFF files from a scan, a slicer or another program).
 - field: a simulation result (CFD, FEA) as iso-surfaces at chosen levels of one field.
+- colourmap: a simulation result painted with a colour map on the domain's boundary and a slice; pass add_model
+  the legend it prints.
 
 How to run one:
 
@@ -17,7 +19,8 @@ How to run one:
 4. add_model the .glb with parts naming the nodes the program wrote.
 
 Node names are the part ids add_model checks: short, lowercase, no spaces (hub, blade_1, inlet). Every part has
-its own name; two parts with one name are refused. The viewer paints every part in one colour and lights up the one
-the learner picks, so a part is told apart by its shape and place, never by colour: a field becomes iso-surfaces,
-one named node per level. Explode pulls the top-level nodes apart from the centre; keep the parts the learner should
-see separately at the top level. A file over 20 MB is refused; mesh coarser (a larger tolerance) or decimate.
+its own name; two parts with one name are refused. The viewer paints every part in one colour, or in the file's
+vertex colours (colourmap), and lights up the one the learner picks, so a part is told apart by its shape and place,
+never by colour: a field becomes iso-surfaces, one named node per level, or a colour map with its legend. Explode
+pulls the top-level nodes apart from the centre; keep the parts the learner should see separately at the top level.
+A file over 20 MB is refused; mesh coarser (a larger tolerance) or decimate.

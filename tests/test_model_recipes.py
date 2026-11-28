@@ -13,9 +13,10 @@ UV = shutil.which("uv")
 ENV = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
 
 
-def uv_run(folder, file: str, *args: str) -> None:
+def uv_run(folder, file: str, *args: str, fails: bool = False) -> str:
     """Runs a uv script as the tutor does, `uv run <file> ...` in the workspace with the dependencies its script block
-    names; skips when uv is missing or cannot fetch them, which is a network matter, not the recipe's."""
+    names, and returns what it printed, or with fails what it refused with; skips when uv is missing or cannot fetch
+    them, which is a network matter, not the recipe's."""
     if not UV:
         pytest.skip("uv is not installed")
     sync = [UV, "sync", "--script", file]
@@ -26,7 +27,8 @@ def uv_run(folder, file: str, *args: str) -> None:
         if fetched.returncode:
             pytest.skip(f"uv could not fetch the dependencies of {file}: {fetched.stderr.strip()[-300:]}")
     done = subprocess.run([UV, "run", file, *args], cwd=folder, env=ENV, capture_output=True, text=True, timeout=300, check=False)
-    assert done.returncode == 0, done.stderr
+    assert bool(done.returncode) == fails, done.stderr or done.stdout
+    return done.stderr if fails else done.stdout
 
 
 def run(recipe: str, folder, *args: str) -> list[str]:
@@ -45,11 +47,11 @@ def inputs(folder, dependency: str, body: str) -> None:
 def test_model_help_gives_the_guide_and_each_recipe_by_name(monkeypatch):
     monkeypatch.setattr(sandbox, "networked", lambda: True)
     guide = asyncio.run(visual_tools.model_help())
-    assert models.recipes() == ["cadquery", "field", "mesh", "ocp"]
+    assert models.recipes() == ["cadquery", "colourmap", "field", "mesh", "ocp"]
     assert all(f"- {name}:" in guide for name in models.recipes())
     assert "ask_network with `uv run <file> <out>.glb`" in guide and "{fetch}" not in guide
     assert asyncio.run(visual_tools.model_help(" ocp ")).startswith("# /// script")
-    assert asyncio.run(visual_tools.model_help("blender")) == "error: no recipe named 'blender'; the recipes are cadquery, field, mesh, ocp"
+    assert asyncio.run(visual_tools.model_help("blender")) == "error: no recipe named 'blender'; the recipes are cadquery, colourmap, field, mesh, ocp"
 
     monkeypatch.setattr(sandbox, "networked", lambda: False)
     guide = asyncio.run(visual_tools.model_help())
@@ -90,3 +92,59 @@ def test_the_field_recipe_reads_a_result_file_and_a_vector_field_by_its_magnitud
         "box.save('result.vtu')\n"
     ))
     assert run("field", tmp_path, "result.vtu", "U", "0.5", "1.5", "9") == ["boundary", "U_0.5", "U_1.5"]
+
+
+def colours(folder) -> dict[str, set[tuple[int, ...]]]:
+    """Each node's name and the distinct RGB vertex colours of its mesh."""
+    gltf = GLTF2().load(str(folder / "model.glb"))
+    blob = gltf.binary_blob()
+    found = {}
+    for node in gltf.nodes:
+        if node.mesh is None:
+            continue
+        colour = gltf.accessors[gltf.meshes[node.mesh].primitives[0].attributes.COLOR_0]
+        start = gltf.bufferViews[colour.bufferView].byteOffset + (colour.byteOffset or 0)
+        found[node.name] = {tuple(blob[i:i + 3]) for i in range(start, start + colour.count * 4, 4)}
+    return found
+
+
+def colourmap(folder, *args: str, fails: bool = False) -> str:
+    (folder / "my_colourmap.py").write_text(asyncio.run(visual_tools.model_help("colourmap")))
+    return uv_run(folder, "my_colourmap.py", "model.glb", *args, fails=fails)
+
+
+def result(folder, field: str = "box.cell_centers().points * [2, 0, 0]", cells: str = "11, 11, 11") -> None:
+    inputs(folder, "pyvista>=0.44", (
+        "import pyvista as pv\n"
+        f"box = pv.ImageData(dimensions=({cells}), spacing=(0.1, 0.1, 0.1)).cast_to_unstructured_grid()\n"
+        f"box.cell_data['U'] = {field}\n"
+        "box.save('result.vtu')\n"
+    ))
+
+
+def test_the_colourmap_recipe_paints_each_part_in_linear_viridis_and_prints_its_legend(tmp_path):
+    printed = colourmap(tmp_path)
+    assert models.load(tmp_path, "model.glb")[1] == ["cylinder", "speed_slice"]
+    found = colours(tmp_path)
+    assert all(len(c) > 10 for c in found.values()), "each part is painted by the field, not in one colour"
+    # viridis at its top, #fde725, stored linear as glTF asks, so the viewer shows the legend's own colour
+    assert any(all(abs(a - b) <= 2 for a, b in zip(c, (251, 204, 5))) for c in found["cylinder"])
+    assert printed.strip() == "legend: field=speed unit=m/s min=0 max=2"
+
+
+def test_the_colourmap_recipe_reads_a_result_file_in_the_range_given(tmp_path):
+    result(tmp_path)
+    printed = colourmap(tmp_path, "result.vtu", "U", "0", "4")
+    assert models.load(tmp_path, "model.glb")[1] == ["boundary", "u_slice"]
+    assert printed.splitlines() == ["legend: field=U unit=none min=0 max=4", "a result file names no unit: pass add_model the unit U is in"]
+
+
+def test_the_colourmap_recipe_refuses_what_it_cannot_paint(tmp_path):
+    result(tmp_path)
+    assert "give min and max together" in colourmap(tmp_path, "result.vtu", "U", "0", fails=True)
+    assert "result.vtu has no field 'p'; its fields are: U" in colourmap(tmp_path, "result.vtu", "p", fails=True)
+    assert "U spans no range (1 to 1)" in colourmap(tmp_path, "result.vtu", "U", "1", "1", fails=True)
+    result(tmp_path, field="[3.0] * box.n_cells")
+    assert "U spans no range (3 to 3)" in colourmap(tmp_path, "result.vtu", "U", fails=True)
+    result(tmp_path, cells="1, 1, 1")
+    assert "the result has no surface to paint" in colourmap(tmp_path, "result.vtu", "U", fails=True)
