@@ -114,6 +114,11 @@ def test_a_reply_calling_a_tool_the_backend_lacks_goes_again_once_in_a_fresh_ses
     assert "ready for the check" in again["prompt"] and "[so far]" in again["prompt"]
     assert db.lesson(lesson_id)["session_id"] == again["session_id"]
 
+    # Both tries made the bad call: the next turn starts afresh instead of resuming a session that has it.
+    app._turns[lesson_id] = None
+    asyncio.run(app._run_turn(db.lesson(lesson_id), "[learner] still there?", quiet=True))
+    assert not calls[2]["resume"] and calls[2]["session_id"] != again["session_id"]
+
 
 def test_a_backend_that_raises_ends_the_turn_as_failed_instead_of_losing_it(monkeypatch):
     import asyncio
