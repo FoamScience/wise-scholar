@@ -497,7 +497,7 @@ async def add_model(lesson_id: int, file: str, caption: str, alt: str, parts: di
         shown = models.parts(names, parts)
     except ValueError as e:
         return f"error: {e}"
-    block = db.add_block(lesson_id, "model", caption, {"url": models.store(raw), "parts": shown, "alt": alt.strip(), "teaches": purpose})
+    block = models.add(lesson_id, caption, raw, {"parts": shown, "alt": alt.strip(), "teaches": purpose})
     _show(lesson, block)
     if not await model_snapshot.render(block["data"]["url"]):
         return (

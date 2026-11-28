@@ -816,9 +816,13 @@ def edit_block(block_id: int, body: BlockEdit) -> dict:
 
 @app.post("/api/blocks/{block_id}/remove", status_code=204)
 def remove_block(block_id: int) -> None:
-    lesson, _ = _editable_block(block_id)
+    lesson, block = _editable_block(block_id)
     db.delete_block(block_id)
     hub.publish(lesson["course_id"], {"type": "block.removed", "lesson_id": lesson["id"], "id": block_id})
+    if block["kind"] == "model":
+        from .. import models
+
+        models.remove_unnamed({block["data"]["url"]})
 
 
 @app.post("/api/blocks/{block_id}/move")
