@@ -1,4 +1,4 @@
-"""A replay's placement from its cards leaves out a teach-back's hidden card, so its key points stay hidden."""
+"""A replay's teach-back keeps its key points from the learner: its placement leaves out the hidden card, and only the tutor is told them."""
 import asyncio
 import json
 import uuid
@@ -11,6 +11,7 @@ from wise_scholar.routes import blocks as blocks_routes, courses as courses_rout
 from wise_scholar.tools import practice, quizzes
 
 POINTS = "PLACEKEY a surface needs two ends"
+_start_turn = app._start_turn
 
 
 def _authored(*quizzed: str) -> int:
@@ -59,3 +60,35 @@ def test_a_unit_is_placed_with_its_quiz_and_its_key_points_stay_hidden(shelf, ki
     asyncio.run(blocks_routes.answer_quiz(quiz["id"], app.QuizAnswer(answer="A rail", confidence=0.8)))
     assert POINTS not in json.dumps(app._lesson_view(placement["id"]), default=str)
     assert quiz["markdown"] == f"What guides a sweep ({kind})?"
+
+
+@pytest.mark.parametrize("card", ["id", "key", None])
+def test_a_replays_teachback_attempt_tells_the_tutor_its_key_points_and_nobody_else(shelf, monkeypatch, card):
+    replay = _replay(_authored())
+    if card == "key":
+        _as_installed_before(replay)
+    lesson = db.row("SELECT id FROM lessons WHERE course_id = ? AND title = 'Rails'", replay)["id"]
+    [teachback] = [b for b in db.blocks(lesson) if b["data"].get("teachback")]
+    if card is None:
+        db.set_block_data(teachback["id"], {k: v for k, v in teachback["data"].items() if k != "card_id"})
+    sent = []
+
+    async def run_turn(prompt, **kwargs):
+        sent.append(prompt)
+        yield {"type": "turn.done", "ok": True, "error": None}
+
+    async def attempt() -> None:
+        await blocks_routes.attempt(teachback["id"], blocks_routes.Answer(answer="a sweep follows its rail"))
+        await app._turns[lesson]
+
+    monkeypatch.setattr(app, "_start_turn", _start_turn)
+    monkeypatch.setattr(app.backend, "run_turn", run_turn)
+    asyncio.run(attempt())
+    [prompt] = sent
+    assert "[replay]" in prompt and "[learner attempt]" in prompt
+    if card:
+        assert f"key points (the learner never sees them): {POINTS}" in prompt
+    else:
+        assert "key points" not in prompt and POINTS not in prompt
+    assert POINTS not in app._claims_prompt(db.lesson(lesson))
+    assert POINTS not in json.dumps(app._lesson_view(lesson), default=str)

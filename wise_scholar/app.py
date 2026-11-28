@@ -400,7 +400,7 @@ def _turn_prompt(lesson: dict, line: str, resume: bool | None = None, session_id
         if _replayed(lesson):
             line = f"{REPLAY}{_replay_record(lesson['id'])}\n{line}"
         elif lesson["session_started"]:
-            line = f"{SO_FAR}{_lesson_record(lesson['id'], newest=True)}\n{line}"
+            line = f"{SO_FAR}{_lesson_record(lesson['id'], newest=True, key_points=True)}\n{line}"
     known, told = _known_lines(lesson), [_language_line(lesson["locale"]), *_tool_lines()]
     if session_id is not None:
         known, told = _untold(lesson["id"], session_id, resume, known, told)
@@ -481,7 +481,7 @@ def _replayed(lesson: dict | None) -> bool:
 
 
 def _replay_record(lesson_id: int) -> str:
-    return _untrusted(_cut("\n".join(_record_line(b) for b in db.blocks(lesson_id) if b["kind"] != "done"), RECORD_CHARS))
+    return _untrusted(_cut("\n".join(_record_line(b, key_points=True) for b in db.blocks(lesson_id) if b["kind"] != "done"), RECORD_CHARS))
 
 
 def _check_done(block: dict) -> bool | None:
@@ -646,13 +646,14 @@ def _cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def _record_line(block: dict) -> str:
+def _record_line(block: dict, key_points: bool = False) -> str:
+    """key_points: a teach-back's key points ride along, for the tutor's own record only."""
     d, text = block["data"] or {}, _cut(block["markdown"], RECORD_BLOCK_CHARS)
     head = f"[block {block['id']}, {block['kind']}{', pretest' if d.get('pretest') else ''}]"
     if block["kind"] == "quiz":
         return f"{head} {text}{_quiz_record(d)}"
     if block["kind"] in ("challenge", "exercise"):
-        return f"{head} {text}{_task_record(d)}"
+        return f"{head} {text}{_task_record(d)}{_key_points(block) if key_points else ''}"
     if block["kind"] == "widget" and d.get("tried"):
         text += _tried_record(d)
     if teaches := d.get("teaches"):
@@ -686,10 +687,21 @@ def _task_record(d: dict) -> str:
     return f" | attempts: {len(d.get('attempts', []))}{last} | {outcome}{shown}"
 
 
-def _lesson_record(lesson_id: int, newest: bool = False) -> str:
+def _key_points(block: dict) -> str:
+    """A teach-back's key points, from its hidden card: a replay's tutor or a fresh session grades it without them otherwise.
+    One installed before it got its card names it by key."""
+    d = block["data"] or {}
+    if not d.get("teachback"):
+        return ""
+    card_id = d.get("card_id") or db.hidden_card(db.lesson(block["lesson_id"])["course_id"], d.get("card"))
+    card = card_id and db.card(card_id)
+    return f" | key points (the learner never sees them): {_cut(card['answer_key'], RECORD_BLOCK_CHARS)}" if card else ""
+
+
+def _lesson_record(lesson_id: int, newest: bool = False, key_points: bool = False) -> str:
     """A finished lesson in order, its cards with their ids and outcomes, and the chat. newest: past the limit, keep
     the end of the lesson rather than its start."""
-    items = [(b["created"], 0, _record_line(b)) for b in db.blocks(lesson_id)]
+    items = [(b["created"], 0, _record_line(b, key_points)) for b in db.blocks(lesson_id)]
     items += [
         (m["created"], 1, f"[{m['role']}] {_untrusted(_cut(m['text'], RECORD_MESSAGE_CHARS)) if m['role'] == 'learner' else _cut(m['text'], RECORD_MESSAGE_CHARS)}")
         for m in db.rows("SELECT * FROM messages WHERE lesson_id = ? ORDER BY id", lesson_id)
