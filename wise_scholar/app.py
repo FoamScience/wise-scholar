@@ -373,9 +373,9 @@ def _tool_lines() -> list[str]:
         )
     if not sandbox.commands():
         tools += [
-            "[tools] This server runs no code: there is no run_command, write_file, read_file or pose_exercise, and no "
-            "workspace. Where a playbook calls for an exercise, use pose_challenge with code the learner runs on their own "
-            "machine and pastes back."
+            "[tools] This server runs no code: there is no run_command, write_file, read_file, pose_exercise or add_model, "
+            "and no workspace. Where a playbook calls for an exercise, use pose_challenge with code the learner runs on their "
+            "own machine and pastes back."
         ]
     return tools
 

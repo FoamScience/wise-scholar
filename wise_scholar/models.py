@@ -13,6 +13,20 @@ MODELS = db.DB_PATH.parent / "models"
 MAX_BYTES = 20_000_000
 MAX_PARTS = 40
 DIGEST = re.compile(r"[0-9a-f]{64}")
+RECIPES = Path(__file__).parent / "model_recipes"
+
+
+def recipes() -> list[str]:
+    return sorted(p.stem.removesuffix("_parts") for p in RECIPES.glob("*_parts.py"))
+
+
+def help_text(recipe: str) -> str:
+    """How models are made, or the program of one recipe; raises ValueError for a recipe there is none of."""
+    if not recipe:
+        return (RECIPES / "guide.md").read_text()
+    if recipe not in recipes():
+        raise ValueError(f"no recipe named {recipe!r}; the recipes are {', '.join(recipes())}")
+    return (RECIPES / f"{recipe}_parts.py").read_text()
 
 
 def load(workspace: Path, file: str) -> tuple[bytes, list[str]]:

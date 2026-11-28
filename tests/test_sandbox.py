@@ -576,7 +576,7 @@ def test_a_server_without_commands_offers_no_workspace_tools_and_tells_the_tutor
                                  capture_output=True, text=True, check=True).stdout.split())
         for flag in ("0", "1")
     }
-    assert names["1"] - names["0"] == {"run_command", "write_file", "read_file", "pose_exercise"}
+    assert names["1"] - names["0"] == {"run_command", "write_file", "read_file", "pose_exercise", "model_help", "add_model"}
 
 
 def test_run_is_refused_and_the_lesson_prompt_says_so_when_commands_are_off(tmp_path, monkeypatch):
