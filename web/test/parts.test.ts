@@ -3,8 +3,9 @@ import { test } from 'node:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import i18n from '../src/i18n.ts'
-import { ModelCard } from '../src/Model.tsx'
-import { dress, tint } from '../src/modelStage.ts'
+import { ModelCard, modelView, pickPart, toggleHidden } from '../src/Model.tsx'
+import type { Shown } from '../src/Model.tsx'
+import { drawn, dress, tint } from '../src/modelStage.ts'
 import { PART_LIT, lit } from '../src/parts.ts'
 
 await i18n.changeLanguage('en')
@@ -97,6 +98,27 @@ test('a field part shows its vertex colours as the file gives them, picked or no
   tint(flat, 0, 0, colours)
   tint(painted, 1, 0, colours)
   assert.deepEqual([a.color.getHexString(), shown(), b.transparent, b.opacity < 1, b.depthWrite, outline().visible], ['00aaaa', viridisMid.getHexString(), true, true, false, false])
+})
+
+test('the eye hides a part and unpicks it, picking a hidden part shows it, and the posted view names the hidden parts', () => {
+  const parts = [{ node: 'blade', label: 'Blade' }, { node: 'hub', label: 'Hub' }, { node: 'shroud', label: 'Shroud' }]
+  let shown: Shown = { picked: 0, hidden: [2] }
+  assert.deepEqual([drawn(2, shown.hidden), drawn(0, shown.hidden), drawn(null, [0, 1, 2])], [false, true, true])
+  shown = toggleHidden(shown, 0)
+  assert.deepEqual(shown, { picked: null, hidden: [0, 2] })
+  assert.deepEqual(modelView(parts, shown, 0.5, 0, 'x'), { part: null, hidden: ['blade', 'shroud'], spread: 0.5, cut: 0, axis: 'x' })
+  shown = pickPart(shown, 2)
+  assert.deepEqual(shown, { picked: 2, hidden: [0] })
+  assert.deepEqual(modelView(parts, shown, 0, 0, 'y'), { part: 'shroud', hidden: ['blade'], spread: 0, cut: 0, axis: 'y' })
+  assert.deepEqual(toggleHidden(toggleHidden(shown, 1), 1), shown)
+  assert.deepEqual(pickPart(shown, null), { picked: null, hidden: [0] })
+})
+
+test('a model card starts with the parts hidden as given, their eyes pressed', () => {
+  const data = { url: '/m.glb', alt: 'a pump', parts: [{ node: 'blade', label: 'Blade' }, { node: 'shroud', label: 'Shroud' }], hidden: ['shroud'] }
+  const html = renderToStaticMarkup(createElement(ModelCard, { id: 7, caption: 'Pump', data }))
+  assert.ok(html.includes('aria-pressed="true" aria-label="Hide Shroud"'))
+  assert.ok(html.includes('aria-pressed="false" aria-label="Hide Blade"'))
 })
 
 test('a model card with a legend shows the field and the range the colours span, in its unit', () => {

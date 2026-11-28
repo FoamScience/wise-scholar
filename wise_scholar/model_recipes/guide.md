@@ -16,7 +16,8 @@ How to run one:
 2. write_file it into the workspace under a name of your own, never the name of a library it imports (the file
    would hide the library). Change the shapes, the part names and the input files; keep the export.
 3. {fetch}
-4. add_model the .glb with parts naming the nodes the program wrote.
+4. add_model the .glb with parts naming the nodes the program wrote; a part that covers the idea (a shroud, a
+   casing) goes in hidden too, so the learner first sees what it hides.
 
 Node names are the part ids add_model checks: short, lowercase, no spaces (hub, blade_1, inlet). Every part has
 its own name; two parts with one name are refused. The viewer paints every part in one colour, or in the file's

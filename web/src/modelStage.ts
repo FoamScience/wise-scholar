@@ -5,7 +5,7 @@ export type Axis = 'x' | 'y' | 'z'
 
 /** The loaded scene, changed only through these; built once per file. */
 export type Stage = {
-  paint: (picked: number | null) => void
+  paint: (picked: number | null, hidden: number[]) => void
   pose: (spread: number, cut: number, axis: Axis) => void
 }
 
@@ -47,6 +47,11 @@ export function tint(mesh: Three.Mesh, part: number | null, picked: number | nul
     outline.visible = lit
     outline.material.color.set(colours.picked)
   }
+}
+
+/** A mesh no part owns is always drawn. */
+export function drawn(part: number | null, hidden: number[]) {
+  return part === null || !hidden.includes(part)
 }
 
 export async function build(canvas: HTMLCanvasElement, url: string, parts: Part[], onPick: (part: number | null) => void, signal: AbortSignal) {
@@ -113,15 +118,19 @@ export async function build(canvas: HTMLCanvasElement, url: string, parts: Part[
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return
     const r = canvas.getBoundingClientRect()
     ray.setFromCamera(new three.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera)
-    const hit = ray.intersectObjects([...meshes.keys()], false).find((h) => plane.distanceToPoint(h.point) >= 0)
+    const shown = [...meshes.keys()].filter((m) => m.visible)
+    const hit = ray.intersectObjects(shown, false).find((h) => plane.distanceToPoint(h.point) >= 0)
     onPick(hit ? (meshes.get(hit.object as Three.Mesh) ?? null) : null)
   }
   canvas.addEventListener('pointerdown', press)
   canvas.addEventListener('pointerup', pick)
 
-  const paint = (picked: number | null) => {
+  const paint = (picked: number | null, hidden: number[]) => {
     const colours = palette()
-    for (const [mesh, part] of meshes) tint(mesh, part, picked, colours)
+    for (const [mesh, part] of meshes) {
+      mesh.visible = drawn(part, hidden)
+      tint(mesh, part, picked, colours)
+    }
     render()
   }
   const pose = (spread: number, cut: number, axis: Axis) => {
