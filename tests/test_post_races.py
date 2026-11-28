@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from wise_scholar import app, bundle, db
+from wise_scholar import app, bundle, db, model_snapshot
 from wise_scholar.routes import courses as courses_routes, sharing as sharing_routes
 
 # Only reached when a request never gets where the test expects it: a failure, never a wait the test relies on.
@@ -161,7 +161,14 @@ def test_two_tabs_upgrading_a_replay_at_once_move_it_once(places, monkeypatch):
     db.add_block(db.create_lesson(course, "Wear", "lesson", concept), "done", "", {})
     db.conn.execute("UPDATE blocks SET markdown = 'On pulleys, again.' WHERE markdown = 'On Pulleys.' AND lesson_id IN (SELECT id FROM lessons WHERE course_id = ?)", (course,))
     second = client.post(f"/api/courses/{course}/versions", json={}).json()["hash"]
+    drawn = []
+
+    async def draw(course_id: int) -> None:
+        drawn.append(course_id)
+
+    monkeypatch.setattr(model_snapshot, "draw_course", draw)
     assert client.post(f"/api/import?profile={reader}", files={"file": ("v2.zip", client.get(f"/api/versions/{second}/bundle").content)}).json()["upgrade"] == 2
+    assert drawn == [], "an import that only offers an upgrade installs no models"
 
     overlap = Overlap(monkeypatch, (sharing_routes, "_upgrading"))
     overlap.meet(monkeypatch, bundle, "changes")
@@ -175,6 +182,7 @@ def test_two_tabs_upgrading_a_replay_at_once_move_it_once(places, monkeypatch):
     lessons = db.rows("SELECT concept_id FROM lessons WHERE course_id = ? AND concept_id IS NOT NULL", mine)
     assert sorted(r["concept_id"] for r in lessons) == sorted(c["id"] for c in db.concepts(mine))
     assert overlap.waited == 1
+    assert drawn == [mine], "the tab that only waited queues no drawing"
 
 
 def _version(places_client) -> tuple[str, bytes]:

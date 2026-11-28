@@ -4,7 +4,7 @@ import io
 import uuid
 
 import pytest
-from fastapi import UploadFile
+from fastapi import BackgroundTasks, UploadFile
 
 from wise_scholar import app, db
 from wise_scholar.routes import sharing as sharing_routes
@@ -37,4 +37,4 @@ def publish(course: int) -> str:
 
 def import_version(version: str, reader: int) -> dict:
     data = (app.VERSIONS / f"{version}.zip").read_bytes()
-    return asyncio.run(sharing_routes.import_course(reader, UploadFile(io.BytesIO(data), filename="x.zip")))
+    return asyncio.run(sharing_routes.import_course(reader, UploadFile(io.BytesIO(data), filename="x.zip"), BackgroundTasks()))

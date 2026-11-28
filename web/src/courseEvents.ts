@@ -20,7 +20,7 @@ export type TutorEvent =
   | { type: 'setup.updated'; setup: SetupStep[] }
   | { type: 'resources.updated'; resources: Resource[] }
   | { type: 'turn.done'; lesson_id: number; ok: boolean; error: string | null; message: Message | null }
-  | { type: 'recap.written' | 'contributions.written' }
+  | { type: 'recap.written' | 'contributions.written' | 'models.drawn' }
 
 /** The lesson an event changes the cards of, and how; null when it changes none. */
 export function lessonChange(ev: TutorEvent): [number, (l: Lesson) => Lesson] | null {

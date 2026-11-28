@@ -6,7 +6,7 @@ import uuid
 import zipfile
 
 import pytest
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from replays import import_version as _import, publish as _publish, shelf, who as _who  # noqa: F401
 
 from wise_scholar import app, bundle, db
@@ -144,13 +144,13 @@ def test_an_upgrade_keeps_a_kept_units_grade_and_a_restarted_units_teachback_cou
     db.add_block(other, "done", "Done.", {})
     second = _publish(course)
     _import(second, reader)
-    assert len(sharing_routes.upgrade_course(replay, sharing_routes.Upgrade(hash=second))["upgraded"]["kept"]) == 1
+    assert len(sharing_routes.upgrade_course(replay, sharing_routes.Upgrade(hash=second), BackgroundTasks())["upgraded"]["kept"]) == 1
     assert _mastery(replay) == [1.0, None] and _teachback(replay)["data"]["card_id"] == card
 
     db.add_block(db.row("SELECT id FROM lessons WHERE course_id = ? AND title = 'Wires'", course)["id"], "prose", "More on wires.")
     third = _publish(course)
     _import(third, reader)
-    sharing_routes.upgrade_course(replay, sharing_routes.Upgrade(hash=third))
+    sharing_routes.upgrade_course(replay, sharing_routes.Upgrade(hash=third), BackgroundTasks())
     assert _mastery(replay)[0] is None
     assert db.card(_teachback(replay)["data"]["card_id"])["course_id"] == replay
     _solve(replay)
