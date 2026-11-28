@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 
-from . import art, bundle, challenge, cleanup, db, diagrams, handwork, hub, model_snapshot, quiz, remind, resources, sandbox, speech, tutor, vault, vocab, widgets, wiseboard
+from . import art, bundle, challenge, cleanup, db, diagrams, handwork, hub, model_snapshot, models, quiz, remind, resources, sandbox, speech, tutor, vault, vocab, widgets, wiseboard
 from .tools import course_plan as plan_tools, lesson_flow as flow_tools, quizzes as quiz_tools, side_turns as side_tools
 from .backends import BACKEND, MCP_SECRET, agy, api, claude, opencode
 from .playbooks import PLAYBOOKS, describe
@@ -428,16 +428,24 @@ def _untold(lesson_id: int, session_id: str, resume: bool, *parts: list[str]) ->
 
 
 def _widget_tries(lesson_id: int) -> list[str]:
-    """The settings the learner settled on in the lesson's widgets since the last turn, each told once."""
+    """The settings the learner settled on in the lesson's widgets and the views of its models since the last turn,
+    each told once."""
     lines = []
     for block in db.blocks(lesson_id):
         d = block["data"]
-        if block["kind"] != "widget" or len(d.get("tried", [])) <= d.get("told", 0):
+        if block["kind"] not in ("widget", "model") or len(d.get("tried", [])) <= d.get("told", 0):
             continue
-        fresh = d["tried"][d.get("told", 0):]
-        lines.append(f"[widget {block['id']}] The learner tried, in order: " + "; ".join(widgets.describe(d["widget"], at) for at in fresh))
+        fresh = "; ".join(_tried(block["kind"], d, d["tried"][d.get("told", 0):]))
+        if block["kind"] == "widget":
+            lines.append(f"[widget {block['id']}] The learner tried, in order: {fresh}")
+        else:
+            lines.append(f"[model {block['id']}] The learner looked at it this way, in order: {fresh}")
         db.set_block_data(block["id"], {**d, "told": len(d["tried"])})
     return lines
+
+
+def _tried(kind: str, d: dict, tried: list) -> list[str]:
+    return [widgets.describe(d["widget"], at) if kind == "widget" else models.describe(d["parts"], at) for at in tried]
 
 
 # --- Replay: a course imported from a version is worked through as its author wrote it -----------------------------

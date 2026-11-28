@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from typing import Annotated, Literal
 
 from .. import app as core
-from .. import board, challenge, course_files, db, handwork, hub, lexicon, quiz, resources, sandbox, speech, tutor, vocab, widgets
+from .. import board, challenge, course_files, db, handwork, hub, lexicon, models, quiz, resources, sandbox, speech, tutor, vocab, widgets
 from ..tools import language as language_tools, practice as practice_tools
 from ..app import CLIP_LIMIT, Decision, QuizAnswer, SelfGrade, _add_photo, _handwork_block, _lesson, _now, _pending_photos, _record_answer, _replay_progress, _replayed, _require_answerable, _turns, _unanswered_quiz, _untrusted, _update_block, app, log
 
@@ -24,10 +24,19 @@ class BoardPart(BaseModel):
     text: str = Field(default="", max_length=200)
 
 
+class ModelView(BaseModel):
+    """How the learner has a 3D model on screen: the part picked (a node name), how far apart and how far cut open."""
+    part: str | None = Field(default=None, max_length=models.NAME_CHARS)
+    spread: float = Field(ge=0, le=1)
+    cut: float = Field(ge=0, le=models.MAX_CUT)
+    axis: Literal["x", "y", "z"]
+
+
 class BoardQuestion(BaseModel):
-    part: str = Field(max_length=64)
+    part: str = Field(max_length=models.NAME_CHARS)
     question: str = Field(max_length=1000)
     parts: list[BoardPart] = Field(default=[], max_length=80)
+    view: ModelView | None = None
 # The few learner-facing sentences the server writes itself; everything else comes from the tutor or the web dictionaries.
 WORD_CARD = {
     "en": ("What does **{}** mean?", "From the text “{}”."),
@@ -148,19 +157,31 @@ def _ink_board_line(block: dict, part: str, question: str) -> str:
     )
 
 
+def _model_line(block: dict, part: dict, view: ModelView | None, question: str) -> str:
+    seen = f" with the model seen this way: {models.describe(block['data']['parts'], view.model_dump())}" if view else ""
+    return (
+        f"[model question] The learner picks the part {part['label']!r} of model {block['id']}{seen}, and asks the question "
+        f"below. Answer in two or three chat sentences; name the parts you mean as the lesson text does ({models.link(part)}), "
+        f"so each lights up on the model. Call view_model({block['id']}) first when you need to see it.\n[learner] {_untrusted(question)}"
+    )
+
+
 @app.post("/api/blocks/{block_id}/ask", status_code=202)
 async def ask_about_part(block_id: int, body: BoardQuestion) -> dict:
-    """The learner points at a part of a figure or a handwritten board and asks about it; the tutor answers by
-    drawing on it."""
+    """The learner points at a part of a figure, a handwritten board or a 3D model and asks about it; the tutor answers
+    by drawing on a figure or a board, and in chat about a model."""
     block = db.block(block_id)
-    if not block or block["kind"] not in ("figure", "board"):
-        raise HTTPException(404, "no such figure or board")
+    if not block or block["kind"] not in ("figure", "board", "model"):
+        raise HTTPException(404, "no such figure, board or model")
     _require_answerable(block)
     core._require_idle(block["lesson_id"])
     question = body.question.strip()
     if not question:
         raise HTTPException(422, "message is empty")
-    if block["kind"] == "board":
+    if block["kind"] == "model":
+        part = _model_part(block, body.part)
+        line = _model_line(block, part, body.view and _view(block, body.view), question)
+    elif block["kind"] == "board":
         if not _ink_element(block["data"].get("doc"), body.part):
             raise HTTPException(404, "no such part")
         line = _ink_board_line(block, body.part, question)
@@ -171,7 +192,7 @@ async def ask_about_part(block_id: int, body: BoardQuestion) -> dict:
     lesson = _lesson(block["lesson_id"])
     db.add_message(lesson["id"], "learner", question)
     core._start_turn(lesson | {"asked": block_id}, line)
-    return {"figure": block_id}
+    return {"block": block_id}
 
 
 @app.post("/api/blocks/{block_id}/restore")
@@ -820,8 +841,6 @@ def remove_block(block_id: int) -> None:
     db.delete_block(block_id)
     hub.publish(lesson["course_id"], {"type": "block.removed", "lesson_id": lesson["id"], "id": block_id})
     if block["kind"] == "model":
-        from .. import models
-
         models.remove_unnamed({block["data"]["url"]})
 
 
@@ -853,6 +872,35 @@ async def try_widget(block_id: int, body: WidgetSetting) -> dict:
     tried = d.get("tried", [])
     if tried[-1:] != [body.at] and len(tried) < WIDGET_TRIES:
         block = db.set_block_data(block_id, {**d, "tried": [*tried, body.at]})
+    return {"tried": len(block["data"].get("tried", []))}
+
+
+def _model_part(block: dict, node: str) -> dict:
+    part = next((p for p in block["data"]["parts"] if p["node"] == node), None)
+    if not part:
+        raise HTTPException(404, "no such part")
+    return part
+
+
+def _view(block: dict, view: ModelView) -> ModelView:
+    """The view as stored: a named part the model has, settings rounded to the sliders' steps."""
+    if view.part is not None:
+        _model_part(block, view.part)
+    return view.model_copy(update={"spread": round(view.spread, 2), "cut": round(view.cut, 2)})
+
+
+@app.post("/api/blocks/{block_id}/model")
+async def look_at_model(block_id: int, body: ModelView) -> dict:
+    """A view of a 3D model the learner stopped at; the tutor reads the views on its next turn, as a widget's settings."""
+    block = db.block(block_id)
+    if not block or block["kind"] != "model":
+        raise HTTPException(404, "no such model")
+    _require_answerable(block)
+    d, view = block["data"], _view(block, body).model_dump()
+    tried, said = d.get("tried", []), lambda views: [models.describe(d["parts"], v) for v in views]
+    # the axis of a model not cut open, alone, changes nothing the learner sees
+    if said(tried[-1:]) != said([view]) and len(tried) < WIDGET_TRIES:
+        block = db.set_block_data(block_id, {**d, "tried": [*tried, view]})
     return {"tried": len(block["data"].get("tried", []))}
 
 

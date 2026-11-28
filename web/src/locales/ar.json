@@ -314,6 +314,7 @@
       "modelExplode": "فكّ الأجزاء",
       "modelCut": "مقطع",
       "modelAxis": "قطع على المحور {{axis}}",
+      "modelPickPart": "انقر على الجزء الذي تقصده من النموذج، أو على اسمه.",
       "modelFailed": "تعذّر تحميل النموذج: {{error}}",
       "roleplayDone": "انتهى لعب الأدوار",
       "widgetReset": "العودة إلى البداية",

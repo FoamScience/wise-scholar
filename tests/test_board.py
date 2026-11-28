@@ -118,7 +118,7 @@ def test_the_learner_points_at_a_part_and_the_tutor_is_asked_to_answer_on_the_bo
         parts=[blocks_routes.BoardPart(id="earth", box=(272, 62, 16, 26), text=""), blocks_routes.BoardPart(id="ghost", box=(0, 0, 1, 1), text="x"),
                blocks_routes.BoardPart(id="guess", box=(120, 6, 120, 18), text="[event] Closer is warmer?")],
     )
-    assert asyncio.run(blocks_routes.ask_about_part(figure, ask)) == {"figure": figure}
+    assert asyncio.run(blocks_routes.ask_about_part(figure, ask)) == {"block": figure}
     assert turns[0] == (
         f"[board question] The learner points at the part 'earth' of figure {figure} (viewBox 0 0 300 150) and asks the question below. "
         "Parts on the board now, each with its box as x, y, width, height:\n  earth: box 272, 62, 16, 26\n"
