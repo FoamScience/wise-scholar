@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from 'cn'
+import * as m from 'motion/react-m'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
@@ -259,7 +260,16 @@ function OpenAnswer(props: { id: string; answer: string; onAnswer: (answer: stri
   )
 }
 
-export function QuizResult(props: { answer: string; confidence: number; result: Graded; feedback?: string; unknown?: boolean; items?: SortItem[]; picked?: boolean }) {
+const seconds = (token: string) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(token)) / 1000
+
+/** A verdict just given pops when right and shakes when wrong, once the result has risen in. */
+function verdictMotion(correct: boolean) {
+  const transition = { duration: seconds('--dur-long'), delay: seconds('--motion') }
+  return correct ? { animate: { scale: [1, 1.03, 1] }, transition } : { animate: { x: [0, -6, 6, -4, 4, 0] }, transition }
+}
+
+/** fresh: answered in this view, so the verdict is news; a result from history stays still. */
+export function QuizResult(props: { answer: string; confidence: number; result: Graded; feedback?: string; unknown?: boolean; items?: SortItem[]; picked?: boolean; fresh?: boolean }) {
   const { result } = props
   const { t } = useTranslation()
   return (
@@ -270,7 +280,7 @@ export function QuizResult(props: { answer: string; confidence: number; result: 
         </span>
         <GivenAnswer answer={props.answer} unknown={props.unknown} items={props.items} misplaced={result.misplaced} picked={props.picked} />
       </div>
-      <div className={result.correct ? SOLUTION : HINT}>
+      <m.div className={result.correct ? SOLUTION : HINT} {...(props.fresh && !props.unknown && verdictMotion(result.correct))}>
         <div className={cn(LABEL, !result.correct && 'text-warm')}>{result.correct ? t('quiz.correct') : t('quiz.notQuite')}</div>
         {!result.correct && !props.items && <Markdown>{t('quiz.answerKey', { answer: result.answer_key })}</Markdown>}
         <Markdown>{props.feedback || result.explanation}</Markdown>
@@ -278,7 +288,7 @@ export function QuizResult(props: { answer: string; confidence: number; result: 
         {result.confident_miss && (
           <p>{t('quiz.confidentMiss', { percent: percent(props.confidence) })}</p>
         )}
-      </div>
+      </m.div>
     </div>
   )
 }
@@ -291,7 +301,7 @@ function GivenAnswer(props: { answer: string; unknown?: boolean; items?: SortIte
 }
 
 /** An answered card: still being graded, or its result. */
-export function GradedAnswer({ data: d }: { data: QuizData }) {
+export function GradedAnswer({ data: d, fresh }: { data: QuizData; fresh?: boolean }) {
   const { t } = useTranslation()
   if (d.correct === undefined)
     return (
@@ -300,7 +310,7 @@ export function GradedAnswer({ data: d }: { data: QuizData }) {
         <AnswerText text={d.answer!} picked={d.kind === 'choice'} />
       </div>
     )
-  return <QuizResult picked={d.kind === 'choice'} answer={d.answer!} confidence={d.confidence!} result={d as Graded} feedback={d.feedback} unknown={d.unknown} items={d.kind === 'sort' ? sortItems(d.options) : undefined} />
+  return <QuizResult picked={d.kind === 'choice'} answer={d.answer!} confidence={d.confidence!} result={d as Graded} feedback={d.feedback} unknown={d.unknown} items={d.kind === 'sort' ? sortItems(d.options) : undefined} fresh={fresh} />
 }
 
 /** The model answer beside the learner's, for them to say whether they had it. */
@@ -367,7 +377,7 @@ function AuthoredKey({ data: d }: { data: QuizData }) {
 }
 
 /** A card of a lesson prepared for offline: answered and graded on the device, sent with the others later. */
-function OfflineAnswer(props: { id: number; data: QuizData; given?: Given; onGive: (given: Given) => void }) {
+function OfflineAnswer(props: { id: number; data: QuizData; given?: Given; onGive: (given: Given) => void; fresh: boolean }) {
   const { t } = useTranslation()
   const { data: d, given } = props
   if (!given)
@@ -385,7 +395,7 @@ function OfflineAnswer(props: { id: number; data: QuizData; given?: Given; onGiv
     )
   return (
     <>
-      <QuizResult picked={d.kind === 'choice'} answer={given.answer} confidence={given.confidence} result={result} items={d.kind === 'sort' ? sortItems(d.options) : undefined} />
+      <QuizResult picked={d.kind === 'choice'} answer={given.answer} confidence={given.confidence} result={result} items={d.kind === 'sort' ? sortItems(d.options) : undefined} fresh={props.fresh} />
       <div className={SMALL}>{t('offline.kept')}</div>
     </>
   )
@@ -422,8 +432,9 @@ export function QuizCard(props: QuizCardProps) {
 /** The key for its author, the form while unanswered, the self-grade for an answer without a verdict, else the grade. */
 function QuizBody(props: QuizCardProps) {
   const d = props.data
+  const [askedHere] = useState(d.answer === null && !props.offline?.given)
   if (props.authored) return <AuthoredKey data={d} />
-  if (d.answer === null && props.offline) return <OfflineAnswer id={props.id} data={d} given={props.offline.given} onGive={props.offline.onGive} />
+  if (d.answer === null && props.offline) return <OfflineAnswer id={props.id} data={d} given={props.offline.given} onGive={props.offline.onGive} fresh={askedHere} />
   if (d.answer === null)
     return (
       <QuizForm
@@ -438,7 +449,7 @@ function QuizBody(props: QuizCardProps) {
     )
   if (d.correct === undefined && props.onSelfGrade && d.answer_key !== undefined)
     return <SelfGrade answer={d.answer} confidence={d.confidence!} answerKey={d.answer_key} explanation={d.explanation} disabled={props.disabled} onGrade={props.onSelfGrade} />
-  return <GradedAnswer data={d} />
+  return <GradedAnswer data={d} fresh={askedHere} />
 }
 
 // the warm-up leaves no history entry: going back from the lesson returns to where the learner came from
