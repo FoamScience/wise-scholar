@@ -32,7 +32,7 @@ export function HintList({ data: d }: { data: ChallengeData }) {
   return (
     <>
       {d.hints.map((h, i) => (
-        <div key={i} className="hint rounded-md bg-warm-tint px-4 py-3 text-warm-ink [&>:last-child]:mb-0">
+        <div key={i} className="hint arrives rounded-md bg-warm-tint px-4 py-3 text-warm-ink [&>:last-child]:mb-0">
           <div className="text-sm leading-snug font-medium text-warm">
             {t(d.writing ? 'challenge.promptOf' : 'challenge.hintOf', { n: i + 1, max: d.max_hints })}
             {d.writing && ` ${t('challenge.notCorrection')}`}
@@ -41,7 +41,7 @@ export function HintList({ data: d }: { data: ChallengeData }) {
         </div>
       ))}
       {d.solution !== null && (
-        <div className="solution rounded-md bg-accent px-4 py-3 [&>:last-child]:mb-0">
+        <div className="solution arrives rounded-md bg-accent px-4 py-3 [&>:last-child]:mb-0">
           <div className="text-sm leading-snug font-medium text-ink-2">{d.writing ? t('common.correctedText') : t('common.solution')}</div>
           {d.writing && d.attempts.length > 0 ? (
             <Correction attempt={saidIn(d, d.attempts.length - 1)} corrected={d.solution} />
