@@ -1,9 +1,9 @@
 import { useLayoutEffect } from 'react'
 import type { RefObject } from 'react'
 
-const ARRIVING = '.block:not(.skeleton), .bubble, .quiz-result'
+const ARRIVING = '.block:not(.skeleton), .bubble, .quiz-result, .arrives'
 
-/** Cards, chat messages and quiz results added to the box rise in once; what is there when the box first shows for this key stays still. */
+/** Cards, chat messages, quiz results and whatever else is marked .arrives (a challenge's hints and solution) added to the box rise in once; what is there when the box first shows for this key stays still. */
 export function useArrivals(box: RefObject<HTMLElement | null>, key: unknown) {
   useLayoutEffect(() => {
     if (!box.current) return
