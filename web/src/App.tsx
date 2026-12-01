@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DirectionProvider } from '@base-ui/react/direction-provider'
+import { Bot } from 'lucide-react'
 import { cn } from 'cn'
 import { buttonVariants } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -48,10 +49,10 @@ function useHash(): string {
   return hash
 }
 
-type Meta = { agent: string; speech: boolean; pdf: boolean; commands: boolean }
+type Meta = { agent: string; model: string; models: Record<string, string>; version: string; speech: boolean; pdf: boolean; commands: boolean }
 
 function useMeta(): Meta {
-  const [meta, setMeta] = useState<Meta>({ agent: '', speech: false, pdf: false, commands: true })
+  const [meta, setMeta] = useState<Meta>({ agent: '', model: '', models: {}, version: '', speech: false, pdf: false, commands: true })
   useEffect(() => {
     api<Meta>('/api/meta').then(setMeta, () => {})
   }, [])
@@ -172,6 +173,7 @@ export default function App() {
             <a className="me-2 flex h-11 shrink-0 items-center no-underline max-[30rem]:me-0" href="#/" title="wise-scholar">
               <Logo />
             </a>
+            {meta.version && <span className="shrink-0 text-xs text-muted-foreground max-[30rem]:hidden">v{meta.version}</span>}
             {current && (
               <nav className="flex shrink-0 items-center gap-1">
                 <a className={NAV_LINK} href="#/graph" title={t('graph.link')} aria-label={t('graph.link')}>
@@ -212,7 +214,15 @@ export default function App() {
               </form>
             )}
             <span className="grow" />
-            <span className="whitespace-nowrap text-sm text-muted-foreground max-md:hidden">{t('header.agent', { agent: meta.agent })}</span>
+            <span
+              className="flex items-center gap-1.5 whitespace-nowrap text-sm text-muted-foreground max-md:hidden"
+              title={Object.entries(meta.models)
+                .map(([kind, model]) => t('header.agentModel', { kind, model: model || t('header.agentDefault') }))
+                .join('\n')}
+            >
+              <Bot size={16} aria-hidden="true" />
+              {[meta.agent, meta.model].filter(Boolean).join('/')}
+            </span>
             {localeError && <span className="rounded-md bg-warm-tint px-4 py-3 text-warm-ink">{localeError}</span>}
             <ThemeToggle />
             <Select value={locale} items={LOCALES} onValueChange={(code) => switchLocale(code as Locale)}>

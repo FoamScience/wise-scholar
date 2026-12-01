@@ -17,7 +17,8 @@
       "correctedText": "النص المصحَّح"
     },
     "header": {
-      "agent": "الوكيل: {{agent}}",
+      "agentModel": "{{kind}}: {{model}}",
+      "agentDefault": "افتراضي الوكيل",
       "language": "اللغة",
       "toLight": "التبديل إلى المظهر الفاتح",
       "toDark": "التبديل إلى المظهر الداكن",
