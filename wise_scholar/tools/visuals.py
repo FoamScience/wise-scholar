@@ -4,8 +4,8 @@ from pathlib import Path
 
 from mcp.server.mcpserver.utilities.types import Image
 
-from .. import art, board, db, diagrams, figcheck, figures, model_snapshot, models, plots, sandbox, widgets, wiseboard
-from ..tutor import _show, calling_turn, mcp, pretest_blocker
+from .. import art, board, db, diagrams, figcheck, figures, handwork, model_snapshot, models, plots, redraw, sandbox, widgets, wiseboard
+from ..tutor import _show, calling_turn, mcp, pretest_blocker, turns
 
 
 def figure_blocker(lesson: dict, setup: bool) -> str | None:
@@ -273,13 +273,59 @@ async def board_help(topic: str = "") -> str:
 
 
 @mcp.tool()
+async def redraw_image(lesson_id: int, file: str, parts: list[str], title: str, author: str, licence: str, source: str, focus: str = "") -> str:
+    """Have a photo or a shaded figure from the course workspace drawn again as line art with named parts, to put on a
+    board as an svg element and point at its parts. A turn of its own draws it while this call waits, a minute or more;
+    when the server's hourly turn limit is reached, it returns at once without one.
+    file: the image's path in the workspace (JPEG, PNG or WebP). parts: the parts to name, lowercase words such as
+    nucleus or cell_wall; the board's annotations reach them as `<element>.<part>`. title, author, licence, source:
+    the image's title, its author ("unknown" when not given), its licence as stated (CC BY-SA 4.0, public domain) and
+    where it comes from (its page's address or the book it is in); a redraw is a derivative, so they go with every
+    board that draws it, and an image whose licence allows no derivatives is refused. focus: what the drawing is
+    for, in a sentence: what to keep, which words to write on it."""
+    lesson = db.lesson(lesson_id)
+    if not lesson:
+        return f"error: no lesson with id {lesson_id}"
+    if not wiseboard.available():
+        return NO_BOARDS
+    workspace = db.workspace(lesson["slug"])
+    if problem := redraw.source_problem(file, parts, title, author, licence, source, workspace):
+        return problem
+    try:
+        redraw.picture(workspace, file)
+    except handwork.Unreadable as e:
+        return f"error: {file} is not an image this server can read ({e})"
+    if ("redraw", lesson_id) in turns:
+        return "error: another redraw is being drawn for this lesson; call again when it is done"
+    from .. import app
+
+    redraw_id = redraw.start(lesson_id, file, parts, focus, redraw.credit(title, author or "unknown", licence, source))
+    kept = False
+    try:
+        ended = await app.run_redraw(lesson, redraw_id)
+        kept = bool(redraw.get(redraw_id)["svg"])
+        refused = redraw.refusals.get(redraw_id)
+    finally:
+        if not kept:
+            redraw.drop(redraw_id)
+    if not kept:
+        why = ended or (f"its last drawing was refused: {refused.removeprefix('error: ')}" if refused else "the redraw turn kept no drawing")
+        return f"error: no redraw: {why}. Call again, or draw the figure yourself"
+    return (
+        f"redraw {redraw_id} is ready, with parts {', '.join(parts)}. Put it on a board as an svg element whose body is "
+        f"redraw:{redraw_id}, e.g. `svg cell [width=12]: redraw:{redraw_id}`; its source is credited under the board."
+    )
+
+
+@mcp.tool()
 async def add_board(lesson_id: int, script: str, teaches: figures.Teaches) -> str:
     """Show a handwritten whiteboard: math and short text written in marker, beat by beat, each beat's sentence shown
     while it draws, as at a lecture board. For a derivation, a proof, a worked calculation, a chain of equations, the
     gist of a lesson. Read board_help first. script: a board script as board_help describes; no coordinates or
     colours. A refused script comes back with the engine's errors, line by line; fix those lines and call again.
     The lesson text links a part of the board as `[the sum](#board-<block>-<id>)` or `#board-<block>-<id>.<mark>`.
-    teaches as for add_figure. A board explains, so it never comes before the opening's attempt."""
+    An svg element whose body is `redraw:<id>` draws a redraw_image drawing. teaches as for add_figure. A board
+    explains, so it never comes before the opening's attempt."""
     lesson = db.lesson(lesson_id)
     if not lesson:
         return f"error: no lesson with id {lesson_id}"
@@ -290,14 +336,19 @@ async def add_board(lesson_id: int, script: str, teaches: figures.Teaches) -> st
     gist = turn if (turn := calling_turn()) and turn["kind"] == "gist" else None
     if gist and gist.get("board"):
         return f"refused: the gist board is written as board {gist['board']}; end the turn"
+    try:
+        spec = figures.teaching(teaches)
+        script, redrawn = redraw.expand(lesson["course_id"], script)
+    except ValueError as e:
+        return f"error: {e}"
     if gist and len(script.encode()) > GIST_SCRIPT:
         return f"error: a gist board's script stays under {GIST_SCRIPT} bytes; keep to the few claims that carry the lesson"
     try:
-        spec = figures.teaching(teaches)
         doc, notes = await wiseboard.render(script)
-    except (ValueError, wiseboard.BoardError) as e:
+    except wiseboard.BoardError as e:
         return f"error: {e}"
-    block = db.add_block(lesson_id, "board", "", {"script": script, "doc": doc, "teaches": spec} | ({"gist": True} if gist else {}))
+    data = {"script": script, "doc": doc, "teaches": spec} | ({"redrawn": redrawn} if redrawn else {}) | ({"gist": True} if gist else {})
+    block = db.add_block(lesson_id, "board", "", data)
     if gist:
         gist["board"] = block["id"]
     _show(lesson, block)
@@ -309,7 +360,7 @@ async def extend_board(block_id: int, script: str) -> str:
     """Write more on an earlier board: new beats after its last one, drawn in its free space, with everything on it
     left where it is. To continue a derivation, or to answer a question about a part of the board on the board.
     script: only the new beats, starting with a `>` line, no `board` line; it may circle, box, point at, erase and
-    wipe what is on the board by its ids. Errors come back as for add_board."""
+    wipe what is on the board by its ids, and draw redraws as add_board does. Errors come back as for add_board."""
     block = db.block(block_id)
     if not block or block["kind"] != "board":
         return f"error: no board with id {block_id}"
@@ -317,6 +368,10 @@ async def extend_board(block_id: int, script: str) -> str:
         return f"refused: {problem}"
     if not wiseboard.available():
         return NO_BOARDS
+    try:
+        script, redrawn = redraw.expand(db.lesson(block["lesson_id"])["course_id"], script)
+    except ValueError as e:
+        return f"error: {e}"
     before = block["data"]["script"]
     grown = _grown(before, script)
     if len(grown.encode()) > wiseboard.MAX_SCRIPT:
@@ -336,7 +391,8 @@ async def extend_board(block_id: int, script: str) -> str:
     block = db.block(block_id)
     if not block or block["data"].get("script") != before:
         return f"error: board {block_id} grew while this was drawn; extend it again from what it shows now"
-    block = db.set_block_data(block_id, block["data"] | {"script": grown, "doc": doc} | ({"unanswered": kept} if kept else {}))
+    credits = {"redrawn": redraw.merged(block["data"].get("redrawn", []), redrawn)} if redrawn else {}
+    block = db.set_block_data(block_id, block["data"] | {"script": grown, "doc": doc} | credits | ({"unanswered": kept} if kept else {}))
     _show(db.lesson(block["lesson_id"]), block, "block.updated")
     return f"board {block_id} extended; it plays now" + _board_notes(notes)
 

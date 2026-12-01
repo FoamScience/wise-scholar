@@ -274,6 +274,7 @@
       "stage": "Stage {{n}}",
       "play": "Play",
       "art": "Art:",
+      "redrawn": "Redrawn from:",
       "shrinkFigure": "Shrink the figure",
       "enlargeFigure": "Enlarge: {{alt}}",
       "plot": "Plot",

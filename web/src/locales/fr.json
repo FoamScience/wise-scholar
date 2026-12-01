@@ -282,6 +282,7 @@
       "stage": "Étape {{n}}",
       "play": "Lecture",
       "art": "Illustrations :",
+      "redrawn": "Redessiné d’après :",
       "shrinkFigure": "Réduire la figure",
       "enlargeFigure": "Agrandir : {{alt}}",
       "plot": "Graphique",

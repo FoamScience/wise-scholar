@@ -695,6 +695,20 @@ MIGRATIONS = [
     "ALTER TABLE cards ADD COLUMN context TEXT NOT NULL DEFAULT '';",
     _lock_imported,
     _retire_crafted,
+    # redraws: a workspace image a redraw turn draws again as SVG with named parts, for a board's svg element; source
+    # holds where the image came from and its licence, svg stays NULL until the turn keeps a drawing
+    """
+    CREATE TABLE redraws (
+        id INTEGER PRIMARY KEY,
+        lesson_id INTEGER NOT NULL REFERENCES lessons(id),
+        file TEXT NOT NULL,
+        parts TEXT NOT NULL,
+        focus TEXT NOT NULL,
+        source TEXT NOT NULL,
+        svg TEXT,
+        created TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    """,
 ]
 
 DB_PATH.parent.mkdir(exist_ok=True)
@@ -1100,6 +1114,7 @@ def drop_content(lesson_ids: list[int], card_ids: list[int]) -> None:
         f"UPDATE usage SET lesson_id = NULL WHERE lesson_id IN ({lessons})",
         f"DELETE FROM blocks WHERE lesson_id IN ({lessons})",
         f"DELETE FROM messages WHERE lesson_id IN ({lessons})",
+        f"DELETE FROM redraws WHERE lesson_id IN ({lessons})",
         f"DELETE FROM lessons WHERE id IN ({lessons})",
     ):
         conn.execute(sql)
@@ -1120,6 +1135,7 @@ def delete_course(course_id: int) -> None:
             "DELETE FROM cards WHERE course_id = ?",
             f"DELETE FROM blocks WHERE lesson_id IN ({lessons})",
             f"DELETE FROM messages WHERE lesson_id IN ({lessons})",
+            f"DELETE FROM redraws WHERE lesson_id IN ({lessons})",
             "DELETE FROM lessons WHERE course_id = ?",
             "DELETE FROM concepts WHERE course_id = ?",
             "DELETE FROM facts WHERE course_id = ?",

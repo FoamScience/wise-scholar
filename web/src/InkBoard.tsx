@@ -246,15 +246,45 @@ function AskForm(props: { asking: Asking; disabled?: boolean; onChange: (a: Aski
   )
 }
 
+// as obsidian.WEB_SOURCE: a source that is one web address, shown as a link
+const WEB_SOURCE = /^https?:\/\/[^\s()<>]+$/
+
+export type RedrawSource = { title: string; author: string; licence: string; source: string }
+
+/** The images a board redraws, each with its author, licence and where it comes from: a redraw is a derivative of it. */
+function Redrawn({ sources }: { sources?: RedrawSource[] }) {
+  const { t } = useTranslation()
+  if (!sources?.length) return null
+  return (
+    <div className="text-xs text-muted-foreground" dir="auto">
+      {t('block.redrawn')}{' '}
+      {sources.map((s, n) => (
+        <span key={n}>
+          {n > 0 && '; '}
+          {WEB_SOURCE.test(s.source) ? (
+            <a href={s.source} target="_blank" rel="noreferrer">
+              {s.title}
+            </a>
+          ) : (
+            `${s.title}, ${s.source}`
+          )}
+          {` (${s.author}, ${s.licence})`}
+        </span>
+      ))}
+    </div>
+  )
+}
+
 /** A board block: `{script, doc}` written by the tutor with add_board. */
 export function InkBoardCard(props: { id: number; caption: string; data: unknown; disabled?: boolean; onAsk?: (ref: string, question: string) => void }) {
   const { t } = useTranslation()
-  const doc = (props.data as { doc?: unknown } | null)?.doc
+  const { doc, redrawn } = (props.data as { doc?: unknown; redrawn?: RedrawSource[] } | null) ?? {}
   return (
     <section id={`block-${props.id}`} className="block flex flex-col gap-2 border-t border-border pt-6 break-inside-avoid first:border-t-0 first:pt-0">
       <div className="text-sm leading-snug font-medium text-ink-2 break-after-avoid">{t('block.board')}</div>
       <InkBoard id={props.id} doc={doc} disabled={props.disabled} onAsk={props.onAsk} />
       {props.caption && <div className="text-sm text-muted-foreground"><InlineMarkdown>{props.caption}</InlineMarkdown></div>}
+      <Redrawn sources={redrawn} />
     </section>
   )
 }
