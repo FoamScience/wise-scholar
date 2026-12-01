@@ -1,0 +1,12 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "695966b8db5ea0a4569c059f7750bcbc9e255d21",
+  "packages": {
+    ".": {
+      "release-type": "python",
+      "package-name": "wise-scholar",
+      "bump-minor-pre-major": true,
+      "extra-files": ["wise_scholar/version.py"]
+    }
+  }
+}
