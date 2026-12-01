@@ -17,7 +17,8 @@
       "correctedText": "Texte corrigé"
     },
     "header": {
-      "agent": "agent : {{agent}}",
+      "agentModel": "{{kind}} : {{model}}",
+      "agentDefault": "par défaut de l'agent",
       "language": "Langue",
       "toLight": "Passer au thème clair",
       "toDark": "Passer au thème sombre",
