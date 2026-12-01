@@ -244,6 +244,16 @@ function courseActions(course: CourseDetail, setCourse: Dispatch<SetStateAction<
         () => setCourse((c) => c && { ...c, pace }),
         fail,
       ),
+    onPractice: (on: boolean) =>
+      api<{ concepts: Concept[] }>(`/api/courses/${course.id}/practice`, { on }).then(
+        ({ concepts }) => setCourse((c) => c && { ...c, practice: Number(on), concepts }),
+        fail,
+      ),
+    onSkip: (concept: Concept, skipped: boolean) =>
+      api<{ concepts: Concept[] }>(`/api/concepts/${concept.id}/skip`, { skipped }).then(
+        ({ concepts }) => setCourse((c) => c && { ...c, concepts }),
+        fail,
+      ),
     onStay: (hash: string) => api<CourseDetail>(`/api/courses/${course.id}/upgrade/skip`, { hash }).then(setCourse, fail),
     onDecide: (i: number, allow: boolean) => api(`/api/courses/${course.id}/setup/${i}`, { allow }).catch(fail),
     onDecideResource: (kind: Resource['kind'], allow: boolean) =>
@@ -422,6 +432,8 @@ export function Workspace({ profile, courseId, speech, commands, sketched, conce
           requestAnimationFrame(() => document.getElementById('chat')?.focus())
         }}
         onPace={actions.onPace}
+        onPractice={actions.onPractice}
+        onSkip={actions.onSkip}
       />
 
       <LessonPane
@@ -654,6 +666,8 @@ function MapNav(props: {
   onLesson: (created: Lesson) => void
   onChangeMap: () => void
   onPace: (pace: CourseDetail['pace']) => void
+  onPractice: (on: boolean) => void
+  onSkip: (concept: Concept, skipped: boolean) => void
 }) {
   const { t } = useTranslation()
   const { course, lesson } = props
@@ -669,6 +683,7 @@ function MapNav(props: {
         onLesson={props.onLesson}
         onChangeMap={props.onChangeMap}
         onPace={props.onPace}
+        onPractice={props.onPractice}
       />
       {course.lessons
         .filter((l) => l.concept_id === null)
@@ -686,6 +701,7 @@ function MapNav(props: {
           held={props.held}
           unmetNeeds={props.unmetNeeds}
           onOpen={props.onOpenConcept}
+          onSkip={props.onSkip}
           toggled={props.openModules[units[0].module]}
           onToggle={(now) => props.onToggleModule(units[0].module, now)}
         />

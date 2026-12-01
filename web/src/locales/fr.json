@@ -179,6 +179,11 @@
       "momentumHint": "Unités courtes à rythme régulier",
       "speedHint": "Unités plus longues ; sautez par un test ce que vous savez déjà"
     },
+    "practice": {
+      "label": "Unités d'entraînement",
+      "onHint": "Une unité d'entraînement toutes les trois unités",
+      "offHint": "Plus de nouvelles unités d'entraînement ; celles commencées passent à la fin du parcours"
+    },
     "sitting": {
       "stop": "Arrêter pour aujourd'hui",
       "ended": "Fini pour aujourd'hui",
@@ -464,6 +469,9 @@
       "mastery": "maîtrise {{n}} sur 3",
       "masteryHint": "La part des questions notées de cette unité dont la dernière réponse était juste, sans la question d'ouverture ; une unité déjà acquise s'affiche pleine jusqu'à sa première réponse notée.",
       "placedOut": "déjà acquis",
+      "skipped": "passé",
+      "skip": "Passer l'entraînement",
+      "unskip": "Le compter à nouveau",
       "notStarted": "pas commencé",
       "started": "commencé",
       "solved": "{{solved}}/{{total}} résolus",
@@ -1190,6 +1198,8 @@
     "the opening takes one try": "l'ouverture ne prend qu'un essai",
     "try the unit's opening first": "essayez d'abord l'ouverture de l'unité",
     "a prepared course has no pace": "un cours préparé n'a pas de rythme",
+    "only a course you planned yourself can turn practice units off": "seul un cours que vous avez planifié vous-même peut désactiver les unités d'entraînement",
+    "only a practice unit can be skipped": "seule une unité d'entraînement peut être passée",
     "testing out is for a unit of a course in speed mode": "le test de sortie concerne une unité d'un cours en mode rapide",
     "this unit has no step left to test out of": "cette unité n'a plus d'étape à tester",
     "a quiz is answered once": "on répond une seule fois à un quiz",

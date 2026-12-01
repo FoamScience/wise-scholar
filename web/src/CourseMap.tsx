@@ -7,6 +7,7 @@ import { conceptStats } from './mapStats'
 import { day } from './i18n'
 import { type Source, SourcesPanel } from './Sources'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Progress } from '@/components/ui/progress'
 import { Toggle } from '@/components/ui/toggle'
 import { cn } from 'cn'
@@ -26,7 +27,7 @@ function squares(concept: Concept): number {
   return Math.round((concept.mastery ?? 0) * 3)
 }
 
-/** The course's menu: exports, placement, changing the map, pace and the learner's materials. */
+/** The course's menu: exports, placement, changing the map, pace, practice units and the learner's materials. */
 export function SideMenu(props: {
   course: CourseDetail
   running: boolean
@@ -36,6 +37,7 @@ export function SideMenu(props: {
   onLesson: (created: Lesson) => void
   onChangeMap: () => void
   onPace: (pace: 'momentum' | 'speed') => void
+  onPractice: (on: boolean) => void
 }) {
   const { t } = useTranslation()
   const { course } = props
@@ -114,10 +116,25 @@ export function SideMenu(props: {
             <div className={SMALL}>{t(`pace.${course.pace}Hint`)}</div>
           </>
         )}
+        <PracticeSetting course={course} running={props.running} onPractice={props.onPractice} />
         {course.cleaned && <div className={SMALL}>{t('map.cleaned', { date: day(course.cleaned) })}</div>}
         {course.concepts.length > 0 && <SourcesPanel courseId={course.id} sources={props.sources} onChange={props.onSources} onError={props.onError} />}
       </div>
     </details>
+  )
+}
+
+/** Whether the server places practice units in a course the learner planned. */
+function PracticeSetting({ course, running, onPractice }: { course: CourseDetail; running: boolean; onPractice: (on: boolean) => void }) {
+  const { t } = useTranslation()
+  if (course.mode !== 'learner') return null
+  return (
+    <>
+      <label className="flex min-h-11 items-center gap-2">
+        <Checkbox checked={Boolean(course.practice)} disabled={running} onCheckedChange={(on) => onPractice(on === true)} /> {t('practice.label')}
+      </label>
+      <div className={SMALL}>{t(course.practice ? 'practice.onHint' : 'practice.offHint')}</div>
+    </>
   )
 }
 
@@ -127,6 +144,7 @@ type UnitProps = {
   held: number | null
   unmetNeeds: (concept: Concept) => Concept[]
   onOpen: (concept: Concept, anyway?: boolean) => void
+  onSkip: (concept: Concept, skipped: boolean) => void
 }
 
 /** A run of units of one module with its projects; it folds away once finished or while untouched. */
@@ -190,7 +208,19 @@ function UnitRow(props: UnitProps & { concept: Concept; lesson: Lesson | undefin
         {c.needs.length > 0 && !unitDone(c, conceptLesson) && <UnitNeeds {...props} />}
       </button>
       {props.held === c.id && <HeldNote {...props} />}
+      <SkipPractice course={course} concept={c} lesson={conceptLesson} onSkip={props.onSkip} />
     </div>
+  )
+}
+
+/** Skipping a learner's practice unit not finished yet, or counting a skipped one again. */
+function SkipPractice({ course, concept: c, lesson, onSkip }: { course: CourseDetail; concept: Concept; lesson: Lesson | undefined; onSkip: UnitProps['onSkip'] }) {
+  const { t } = useTranslation()
+  if (c.kind !== 'practice' || course.mode === 'teacher' || lesson?.blocks.some((b) => b.kind === 'done')) return null
+  return (
+    <Button type="button" variant="ghost" size="sm" className="self-start text-muted-foreground" onClick={() => onSkip(c, !c.skipped)}>
+      {t(c.skipped ? 'map.unskip' : 'map.skip')}
+    </Button>
   )
 }
 

@@ -6,7 +6,7 @@ import type { Block, Concept, Lesson } from '../src/course.ts'
 import { conceptStats } from '../src/mapStats.ts'
 
 const block = (id: number, kind: string): Block => ({ id, lesson_id: 1, kind, markdown: '', data: null, created: '', position: id })
-const concept = (extra: Partial<Concept> = {}): Concept => ({ id: 1, module: 'M', title: 'U1', known: 0, mastery: null, kind: 'concept', due: 0, needs: [], placed_out: false, ...extra })
+const concept = (extra: Partial<Concept> = {}): Concept => ({ id: 1, module: 'M', title: 'U1', known: 0, mastery: null, kind: 'concept', due: 0, needs: [], placed_out: false, skipped: 0, ...extra })
 const lesson = (...kinds: string[]): Lesson => ({ id: 1, title: '', phase: 'lesson', concept_id: 1, messages: [], blocks: kinds.map((k, i) => block(i + 1, k)), running: false })
 
 test('a known unit of a replay its reader never touched is done and placed out, though its imported lesson is there', async () => {

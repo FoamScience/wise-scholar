@@ -57,7 +57,7 @@ export function blockKey(block: Block): string {
 
 export type Block = { id: number; lesson_id: number; kind: string; markdown: string; data: unknown; created: string; position: number }
 export type Area = { title: string; holds: string; lacks: string }
-export type Concept = { id: number; module: string; title: string; known: number; mastery: number | null; kind: 'concept' | 'practice'; due: number; needs: number[]; placed_out: boolean; unwritten?: number }
+export type Concept = { id: number; module: string; title: string; known: number; mastery: number | null; kind: 'concept' | 'practice'; due: number; needs: number[]; placed_out: boolean; skipped: number; unwritten?: number }
 export type Lesson = {
   id: number
   title: string
@@ -89,6 +89,7 @@ export type Capstone = {
 export type CourseDetail = Course & {
   mode: 'learner' | 'teacher' | 'replay'
   pace: 'momentum' | 'speed'
+  practice: number
   cleaned: string | null
   details: string
   hours: number | null
@@ -232,7 +233,7 @@ export function moduleRuns(concepts: Concept[]): Concept[][] {
 
 /** A unit is done once its lesson is finished, or placed out as the server counts it. */
 export function unitDone(concept: Concept, lesson: Lesson | undefined): boolean {
-  return concept.placed_out || Boolean(lesson?.blocks.some((b) => b.kind === 'done'))
+  return concept.placed_out || Boolean(concept.skipped) || Boolean(lesson?.blocks.some((b) => b.kind === 'done'))
 }
 
 /** What the lesson pane shows around the cards: the plan in an interview, the card count, the next unit once this
@@ -242,7 +243,7 @@ export function lessonView(course: Pick<CourseDetail, 'ranking' | 'concepts' | '
   const showPlan = lesson.phase === 'interview' && course.ranking.length > 0
   const finished = lesson.concept_id !== null && done
   const nextUnit = finished
-    ? course.concepts.slice(course.concepts.findIndex((c) => c.id === lesson.concept_id) + 1).find((c) => !c.known && (c.mastery ?? 0) < 2 / 3)
+    ? course.concepts.slice(course.concepts.findIndex((c) => c.id === lesson.concept_id) + 1).find((c) => !c.known && !c.skipped && (c.mastery ?? 0) < 2 / 3)
     : undefined
   const cards = lesson.blocks.filter((b) => b.kind !== 'outline').length
   // the summary card still to come keeps the total above the cards already shown

@@ -257,7 +257,8 @@ def _map_outline(course_id: int, current: int | None) -> str:
             lines.append(f"{module}:")
         mark = "this lesson" if c["id"] == current else "already opened" if c["id"] in started else "not started"
         builds = f"; needs {', '.join(titles[n] for n in needs[c['id']])}" if c["id"] in needs else ""
-        lines.append(f"  - {c['title']} ({mark}{'; practice unit' if c['kind'] == 'practice' else ''}{builds})")
+        kind = ("; practice unit, skipped by the learner" if c["skipped"] else "; practice unit") if c["kind"] == "practice" else ""
+        lines.append(f"  - {c['title']} ({mark}{kind}{builds})")
     return "\n".join(lines)
 
 
@@ -320,8 +321,9 @@ def _time_line(lesson: dict) -> str | None:
         return (
             f"[known] (this course) Teaching time the learner plans for the whole course: {lesson['hours']} hours. A unit takes "
             f"this learner about {minutes:.0f} minutes ({f'measured over their last {measured} units' if measured else 'twice the sitting, until units are measured'}), "
-            f"so the map holds at most {budget} units to study; the server adds a practice unit after every {db.PRACTICE_EVERY}. "
-            "Keep each lesson to one sitting."
+            f"so the map holds at most {budget} units to study"
+            + (f"; the server adds a practice unit after every {db.PRACTICE_EVERY}. " if lesson["practice"] else ". ")
+            + "Keep each lesson to one sitting."
         )
     if lesson["hours"]:
         return (

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import i18n from '../src/i18n.ts'
-import { blockKey, lessonView } from '../src/course.ts'
+import { blockKey, lessonView, unitDone } from '../src/course.ts'
 import type { Block, Concept, CourseDetail, Lesson } from '../src/course.ts'
 import { conceptStats } from '../src/mapStats.ts'
 
 const block = (id: number, kind: string, data: unknown = null): Block => ({ id, lesson_id: 1, kind, markdown: '', data, created: '', position: id })
-const concept = (id: number, extra: Partial<Concept> = {}): Concept => ({ id, module: 'M', title: `U${id}`, known: 0, mastery: null, kind: 'concept', due: 0, needs: [], placed_out: false, ...extra })
+const concept = (id: number, extra: Partial<Concept> = {}): Concept => ({ id, module: 'M', title: `U${id}`, known: 0, mastery: null, kind: 'concept', due: 0, needs: [], placed_out: false, skipped: 0, ...extra })
 const lesson = (extra: Partial<Lesson> = {}): Lesson => ({ id: 1, title: '', phase: 'lesson', concept_id: 1, messages: [], blocks: [], running: false, ...extra })
 const course = (extra: Partial<CourseDetail> = {}) =>
   ({ ranking: [], concepts: [concept(1), concept(2, { known: 1 }), concept(3, { mastery: 1 }), concept(4)], mode: 'learner', ...extra }) as CourseDetail
@@ -65,4 +65,13 @@ test("only a role-play's last card is headed as a finished role-play", () => {
   assert.equal(blockKey(block(1, 'done', {})), 'done')
   assert.equal(blockKey(block(1, 'done')), 'done')
   assert.equal(blockKey(block(1, 'prose')), 'prose')
+})
+
+test('a skipped practice unit counts as done, says so on the map, and the next unit passes it by', async () => {
+  await i18n.changeLanguage('en')
+  const skipped = concept(2, { kind: 'practice', skipped: 1 })
+  assert.equal(unitDone(skipped, undefined), true)
+  assert.equal(conceptStats(skipped, undefined, i18n.t), 'skipped')
+  const done = lesson({ blocks: [block(1, 'done')] })
+  assert.equal(lessonView(course({ concepts: [concept(1), skipped, concept(3)] }), done).nextUnit?.id, 3)
 })

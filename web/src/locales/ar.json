@@ -197,6 +197,11 @@
       "momentumHint": "وحدات قصيرة بوتيرة منتظمة",
       "speedHint": "وحدات أطول؛ تخطَّ باختبار ما تعرفه"
     },
+    "practice": {
+      "label": "وحدات التدريب",
+      "onHint": "وحدة تدريب بعد كل ثلاث وحدات",
+      "offHint": "لا وحدات تدريب جديدة؛ تنتقل التي بدأتها إلى آخر الخريطة"
+    },
     "sitting": {
       "stop": "توقف لهذا اليوم",
       "ended": "انتهيت لهذا اليوم",
@@ -506,6 +511,9 @@
       "mastery": "الإتقان {{n}} من 3",
       "masteryHint": "نسبة أسئلة هذه الوحدة المصحَّحة التي كانت آخر إجابة عن كلٍّ منها صحيحة، دون سؤال البداية؛ والوحدة المُتقَنة مسبقًا تظهر ممتلئة حتى أول إجابة مصحَّحة فيها.",
       "placedOut": "مُتقَن مسبقًا",
+      "skipped": "متخطّاة",
+      "skip": "تخطَّ التدريب",
+      "unskip": "احسبها من جديد",
       "notStarted": "لم يبدأ",
       "started": "بدأ",
       "solved": "حُلّ {{solved}}/{{total}}",
@@ -1256,6 +1264,8 @@
     "the opening takes one try": "سؤال البداية يُجاب مرة واحدة",
     "try the unit's opening first": "جرّب افتتاحية الوحدة أولًا",
     "a prepared course has no pace": "الدورة المحضَّرة ليس لها وتيرة",
+    "only a course you planned yourself can turn practice units off": "لا يمكن إيقاف وحدات التدريب إلا في دورة خطّطتها بنفسك",
+    "only a practice unit can be skipped": "لا يمكن تخطّي إلا وحدة تدريب",
     "testing out is for a unit of a course in speed mode": "اختبار التخطي خاص بوحدة في دورة بوضع السرعة",
     "this unit has no step left to test out of": "لم تبقَ في هذه الوحدة خطوة لاختبار تخطيها",
     "a quiz is answered once": "يُجاب عن الاختبار مرة واحدة",
