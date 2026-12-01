@@ -748,3 +748,61 @@ def test_a_placement_batch_reaches_the_tutor_once_every_card_is_answered(monkeyp
         assert courses_routes._batches(14) == ", posed in 3 batches of about 5"
     finally:
         db.delete_course(course)
+
+
+def test_practice_off_places_no_new_practice_units_and_keeps_the_begun_ones():
+    from fastapi.testclient import TestClient
+
+    from wise_scholar import app
+    from wise_scholar.routes import courses  # noqa: F401
+
+    client = TestClient(app.app, base_url="https://127.0.0.1:8321")
+    who = db.conn.execute("INSERT INTO profiles (name) VALUES ('No drills')").lastrowid
+    course = db.create_course("Without practice", who)["id"]
+    titles = lambda: [c["title"] for c in db.concepts(course)]  # noqa: E731
+    try:
+        db.set_concepts(course, [{"title": "M", "concepts": ["A", "B", "C", "D", "E", "F"], "known": []}])
+        db.conn.execute("UPDATE courses SET mode = 'replay' WHERE id = ?", (course,))
+        assert client.post(f"/api/courses/{course}/practice", json={"on": False}).status_code == 409
+        db.conn.execute("UPDATE courses SET mode = 'learner' WHERE id = ?", (course,))
+        first, _ = (c["id"] for c in db.concepts(course) if c["kind"] == "practice")
+        db.create_lesson(course, "Practice 1", "practice", first)
+        off = client.post(f"/api/courses/{course}/practice", json={"on": False})
+        assert off.status_code == 200 and [c["title"] for c in off.json()["concepts"]] == titles()
+        assert titles() == ["A", "B", "C", "D", "E", "F", "Practice 1"] and db.course(course)["practice"] == 0
+        db.set_known(course, ["A"], [])
+        assert titles() == ["A", "B", "C", "D", "E", "F", "Practice 1"]
+        client.post(f"/api/courses/{course}/practice", json={"on": True})
+        assert titles() == ["A", "B", "C", "D", "Practice 1", "E", "F"]
+    finally:
+        db.delete_course(course)
+
+
+def test_a_skipped_practice_unit_counts_as_done_and_survives_a_relayout(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from wise_scholar import app
+    from wise_scholar.routes import courses, learner  # noqa: F401
+
+    client = TestClient(app.app, base_url="https://127.0.0.1:8321")
+    who = db.conn.execute("INSERT INTO profiles (name) VALUES ('Skipper')").lastrowid
+    course = db.create_course("Skipping practice", who)["id"]
+    try:
+        db.set_concepts(course, [{"title": "M", "concepts": ["A", "B", "C"], "known": []}])
+        a, b, c, practice = (u["id"] for u in db.concepts(course))
+        assert client.post(f"/api/concepts/{a}/skip", json={"skipped": True}).status_code == 409
+        for unit in (a, b, c):
+            lesson = db.create_lesson(course, "x", "lesson", unit)
+            db.add_block(lesson, "done", "", {})
+        monkeypatch.setattr(db, "concept_mastery", lambda _: {a: 1.0, b: 1.0, c: 1.0})
+        assert db.course_finished(course) is None
+        assert learner._today_units(who)[0]["concept_id"] == practice
+        view = client.post(f"/api/concepts/{practice}/skip", json={"skipped": True}).json()["concepts"]
+        assert next(u for u in view if u["id"] == practice)["skipped"] == 1
+        assert db.course_finished(course) is not None and learner._today_units(who) == []
+        db.set_known(course, [], ["A"])
+        assert [(u["title"], u["skipped"]) for u in db.concepts(course)][-1] == ("Practice 1", 1)
+        client.post(f"/api/concepts/{practice}/skip", json={"skipped": False})
+        assert db.course_finished(course) is None
+    finally:
+        db.delete_course(course)

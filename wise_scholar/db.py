@@ -709,6 +709,12 @@ MIGRATIONS = [
         created TEXT NOT NULL DEFAULT (datetime('now'))
     );
     """,
+    # practice: whether the server places practice units in a learner's map; skipped: the learner skipped the practice
+    # unit, so it counts as done
+    """
+    ALTER TABLE courses ADD COLUMN practice INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE concepts ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 DB_PATH.parent.mkdir(exist_ok=True)
@@ -1002,10 +1008,10 @@ def copy_course(course_id: int, topic: str) -> dict:
             raise ValueError("no such course")
         slug = _free_slug(topic)
         new_id = conn.execute(
-            "INSERT INTO courses (topic, slug, profile_id, mechanism, level, lang, ranking, details, hours, started, mode, placement, prerequisites, cover, cover_alt) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO courses (topic, slug, profile_id, mechanism, level, lang, ranking, details, hours, started, mode, placement, prerequisites, cover, cover_alt, practice) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (topic, slug, old["profile_id"], old["mechanism"], old["level"], old["lang"], json.dumps(old["ranking"]) if old["ranking"] else None,
-             old["details"], old["hours"], old["started"], old["mode"], old["placement"], old["prerequisites"], old["cover"], old["cover_alt"]),
+             old["details"], old["hours"], old["started"], old["mode"], old["placement"], old["prerequisites"], old["cover"], old["cover_alt"], old["practice"]),
         ).lastrowid
         conn.execute(
             "INSERT INTO placement_areas (course_id, position, title, holds, lacks) "
@@ -1306,21 +1312,23 @@ def _place_unit(course_id: int, kept: list[dict], order: list[int], n: int, modu
 
 def place_practice(course_id: int) -> None:
     """Lay the practice units of a learner's course out again: one after every PRACTICE_EVERY units not placed out,
-    in the module of the unit before it. A practice unit that already has a lesson is kept, in map order and
-    renumbered, at the end of the map when the rule no longer places it; one without a lesson is re-made."""
-    if row("SELECT mode FROM courses WHERE id = ?", course_id)["mode"] == "teacher":
+    in the module of the unit before it, or none when the course has practice off. A practice unit that already has
+    a lesson, or that was skipped while practice is on, is kept, in map order and renumbered, at the end of the map
+    when the rule no longer places it; any other is re-made."""
+    course = row("SELECT mode, practice FROM courses WHERE id = ?", course_id)
+    if course["mode"] == "teacher":
         return
     conn.execute(
-        "DELETE FROM concepts WHERE course_id = ? AND kind = 'practice' "
-        "AND id NOT IN (SELECT concept_id FROM lessons WHERE concept_id IS NOT NULL)", (course_id,)
+        "DELETE FROM concepts WHERE course_id = ? AND kind = 'practice' AND (skipped = 0 OR ? = 0) "
+        "AND id NOT IN (SELECT concept_id FROM lessons WHERE concept_id IS NOT NULL)", (course_id, course["practice"])
     )
-    kept = [c for c in concepts(course_id) if c["kind"] == "practice"]  # in map order, each with a lesson
+    kept = [c for c in concepts(course_id) if c["kind"] == "practice"]  # in map order
     studied = [c for c in concepts(course_id) if c["kind"] == "concept"]
     order, to_study, n = [], 0, 0
     for c in studied:
         order.append(c["id"])
         to_study += not c["known"]
-        if to_study and to_study % PRACTICE_EVERY == 0:
+        if course["practice"] and to_study and to_study % PRACTICE_EVERY == 0:
             n += 1
             _place_unit(course_id, kept, order, n, c["module"])
     while kept:  # kept units the rule no longer places close the map
@@ -1482,7 +1490,7 @@ def _rehome_capstones(course_id: int) -> list[str]:
 
 def lesson(lesson_id: int) -> dict | None:
     return row(
-        "SELECT l.*, c.topic, c.slug, c.mechanism, c.level, c.lang, c.profile_id, c.details, c.hours, c.started, c.mode, c.pace, c.sitting, p.name AS profile, p.locale, k.title AS concept, k.module, k.unwritten "
+        "SELECT l.*, c.topic, c.slug, c.mechanism, c.level, c.lang, c.profile_id, c.details, c.hours, c.started, c.mode, c.pace, c.practice, c.sitting, p.name AS profile, p.locale, k.title AS concept, k.module, k.unwritten "
         "FROM lessons l JOIN courses c ON c.id = l.course_id JOIN profiles p ON p.id = c.profile_id "
         "LEFT JOIN concepts k ON k.id = l.concept_id "
         "WHERE l.id = ?",
@@ -2418,8 +2426,8 @@ def merge_claims(claim_id: int, into: int) -> None:
 
 # --- Recap: a finished course told back to the learner ---------------------------------------------------------------
 def _module_done(module: str, units: list[dict], finished: dict, placed: set[int], projects: list[dict]) -> bool:
-    """Its units finished or placed out, or all its projects built."""
-    if all(u["id"] in finished or u["id"] in placed for u in units if u["module"] == module):
+    """Its units finished, placed out or skipped, or all its projects built."""
+    if all(u["id"] in finished or u["id"] in placed or u["skipped"] for u in units if u["module"] == module):
         return True
     built = [k for k in projects if k["module"] == module]
     return bool(built) and all(k["done"] == len(k["milestones"]) for k in built)

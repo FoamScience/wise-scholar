@@ -328,6 +328,40 @@ def set_pace(course_id: int, body: Pace) -> dict:
     return {"pace": body.pace}
 
 
+class Practice(BaseModel):
+    on: bool
+
+
+@app.post("/api/courses/{course_id}/practice")
+def set_practice(course_id: int, body: Practice) -> dict:
+    """Whether the server places practice units in the map; off keeps only the practice units already begun."""
+    if _course(course_id)["mode"] != "learner":
+        raise HTTPException(409, "only a course you planned yourself can turn practice units off")
+    db.conn.execute("UPDATE courses SET practice = ? WHERE id = ?", (int(body.on), course_id))
+    db.place_practice(course_id)
+    concepts = db.concept_view(course_id)
+    hub.publish(course_id, {"type": "map.set", "concepts": concepts})
+    return {"practice": body.on, "concepts": concepts}
+
+
+class Skip(BaseModel):
+    skipped: bool
+
+
+@app.post("/api/concepts/{concept_id}/skip")
+def skip_practice(concept_id: int, body: Skip) -> dict:
+    """A skipped practice unit counts as done; it can still be opened, and the skip undone."""
+    unit = db.row("SELECT c.course_id, c.kind, k.mode FROM concepts c JOIN courses k ON k.id = c.course_id WHERE c.id = ?", concept_id)
+    if not unit:
+        raise HTTPException(404, "no such unit")
+    if unit["kind"] != "practice" or unit["mode"] == "teacher":
+        raise HTTPException(409, "only a practice unit can be skipped")
+    db.conn.execute("UPDATE concepts SET skipped = ? WHERE id = ?", (int(body.skipped), concept_id))
+    concepts = db.concept_view(unit["course_id"])
+    hub.publish(unit["course_id"], {"type": "map.set", "concepts": concepts})
+    return {"concepts": concepts}
+
+
 @app.post("/api/courses/{course_id}/mechanism")
 async def choose_mechanism(course_id: int, body: Choice) -> dict:
     course = _course(course_id)

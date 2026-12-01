@@ -173,6 +173,11 @@
       "momentumHint": "Short units at a steady pace",
       "speedHint": "Longer units; test out of what you already know"
     },
+    "practice": {
+      "label": "Practice units",
+      "onHint": "A practice unit after every three units",
+      "offHint": "No new practice units; started ones move to the end of the map"
+    },
     "sitting": {
       "stop": "Stop for today",
       "ended": "Done for today",
@@ -450,6 +455,9 @@
       "mastery": "mastery {{n}} of 3",
       "masteryHint": "The share of this unit's graded questions whose latest answer was right, without the opening question; a placed-out unit shows full until it has a graded answer.",
       "placedOut": "placed out",
+      "skipped": "skipped",
+      "skip": "Skip practice",
+      "unskip": "Count it again",
       "notStarted": "not started",
       "started": "started",
       "solved": "{{solved}}/{{total}} solved",

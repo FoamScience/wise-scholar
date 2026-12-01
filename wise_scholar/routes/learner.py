@@ -598,11 +598,15 @@ REVIEW_BOX_MINUTES = 3
 REVIEW_MINUTES = 0.5
 
 
+def _to_study(unit: dict) -> bool:
+    return not unit["known"] and not unit["skipped"] and (unit["mastery"] or 0) < 2 / 3
+
+
 def _today_units(profile: int) -> list[dict]:
     units = []
     for course in db.rows("SELECT id, topic, started FROM courses WHERE profile_id = ? AND archived = 0 ORDER BY id", profile):
         concepts = db.concept_view(course["id"])
-        pending = next((c for c in concepts if not c["known"] and (c["mastery"] or 0) < 2 / 3), None)
+        pending = next((c for c in concepts if _to_study(c)), None)
         if pending:
             units.append({"course_id": course["id"], "topic": course["topic"], "concept_id": pending["id"], "title": pending["title"]})
         elif not concepts:

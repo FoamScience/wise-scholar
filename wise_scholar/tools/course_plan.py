@@ -82,12 +82,14 @@ def unit_minutes(course: dict) -> tuple[float, int]:
 
 
 def map_budget(course: dict, hours: int | None = None) -> int | None:
-    """The most units to study that fit the course's hours, with the practice units the server adds; None for a
-    prepared course or one without hours."""
+    """The most units to study that fit the course's hours, with the practice units the server adds unless practice
+    is off; None for a prepared course or one without hours."""
     hours = hours or course["hours"]
     if not hours or course["mode"] == "teacher":
         return None
     units = max(1, round(hours * 60 / unit_minutes(course)[0]))
+    if not course["practice"]:
+        return units
     return max(n for n in range(1, units + 1) if n + n // db.PRACTICE_EVERY <= units)
 
 
@@ -101,7 +103,7 @@ def _over_budget(course: dict, modules: list[Module], hours: int | None = None, 
     return (
         f"error: the map has {studied} units to study; at about {minutes:.0f} minutes a unit for this learner "
         f"({f'measured over their last {measured} units' if measured else 'twice the sitting, until units are measured'}), "
-        f"with a practice unit after every {db.PRACTICE_EVERY}, the course's {hours or course['hours']} hours fit {budget}. "
+        f"{f'with a practice unit after every {db.PRACTICE_EVERY}, ' if course['practice'] else ''}the course's {hours or course['hours']} hours fit {budget}. "
         "Merge or cut units, or mark known ones; when the learner asked for more than fits, set hours to what the map needs."
     )
 

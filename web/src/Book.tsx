@@ -49,6 +49,7 @@ type Files = Map<number, ExerciseFile[]>
 
 function conceptStatus(concept: Concept, started: boolean, t: TFunction): string {
   if (concept.placed_out) return t('map.placedOut')
+  if (concept.skipped && concept.mastery === null) return t('map.skipped')
   if (!started) return t('map.notStarted')
   if (concept.kind === 'practice') return concept.mastery === null ? t('map.started') : t('common.done')
   return concept.mastery === null ? t('map.started') : t('map.mastery', { n: Math.round(concept.mastery * 3) })
