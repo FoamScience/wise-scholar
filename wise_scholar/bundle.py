@@ -21,7 +21,7 @@ from urllib.parse import unquote
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from pygltflib import GLTF2
 
-from . import board, challenge, course_files, db, figures, models, widgets, wiseboard
+from . import board, challenge, course_files, db, figures, models, redraw, widgets, wiseboard
 
 SCHEMA = 1
 LICENCES = ("CC-BY-SA-4.0", "CC-BY-4.0", "CC-BY-NC-SA-4.0", "all-rights-reserved")
@@ -40,7 +40,7 @@ SHIPPED = {
     "outline": ("steps", "at", "added", "cards", "imported"),
     "reading": ("title", "lang", "glossary", "added", "targets", "known", "story", "episode", "imported"),
     "vocab": ("lang", "rounds", "current", "tier", "imported"),
-    "board": ("script", "doc", "teaches", "gist", "imported"),
+    "board": ("script", "doc", "teaches", "redrawn", "gist", "imported"),
     "model": ("glb", "parts", "alt", "teaches", "imported"),
 }
 BLOCK_KINDS = tuple(SHIPPED)
@@ -708,12 +708,13 @@ def _clean_completions(completions: object) -> list[dict]:
 
 
 def _clean_board(data: dict) -> dict:
-    """A board's script and ink document; raises ValueError when either is not in the shape wise-board gives. A gist
-    mark is dropped: from a bundle it would stop the reader's own recap boards being written."""
+    """A board's script, ink document and the sources of the images it redraws; raises ValueError when the script or
+    the doc is not in the shape wise-board gives. A gist mark is dropped: from a bundle it would stop the reader's own
+    recap boards being written."""
     script, doc = data.get("script"), data.get("doc")
     if not isinstance(script, str) or len(script.encode()) > wiseboard.MAX_SCRIPT or not wiseboard.valid_doc(doc):
         raise ValueError("a board is not one wise-board drew")
-    return {"script": script, "doc": doc}
+    return {"script": script, "doc": doc} | ({"redrawn": found} if (found := redraw.sources(data.get("redrawn"))) else {})
 
 
 def _unworked(block: Block) -> dict:

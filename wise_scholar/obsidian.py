@@ -115,6 +115,22 @@ def _credits(credits: list[dict]) -> str:
     return "*Art: " + ", ".join(f"{_plain(c['name'])} ({_plain(c['author'])}, {c['licence']})" for c in credits) + f" · {packs}*\n"
 
 
+WEB_SOURCE = re.compile(r"https?://[^\s()<>]+")
+
+
+def _redrawn(sources: list[dict]) -> str:
+    """The attribution line under a board that draws redrawn images: each image's title, author and licence, linked
+    to its page when its source is an address."""
+    if not sources:
+        return ""
+    named = [
+        (f"[{_plain(s['title'])}]({s['source']})" if WEB_SOURCE.fullmatch(s["source"]) else f"{_plain(s['title'])}, {_plain(s['source'])}")
+        + f" ({_plain(s['author'])}, {_plain(s['licence'])})"
+        for s in sources
+    ]
+    return "*Redrawn from " + "; ".join(named) + "*\n"
+
+
 PART_LINK = re.compile(r"\[([^\]\n]+)\]\(#part-[-\w]+\)")
 
 
@@ -383,22 +399,23 @@ class Vault:
     def _board_text(self, block: dict) -> str:
         """A board at rest, one drawing per page; without drawings, what is written on it."""
         d = block["data"]
+        notes = self._limits(d) + _redrawn(d.get("redrawn", []))
         said = _board_said(d)
         title = next((e["alt"] for e in said if e.get("kind") == "title"), "")
         alt = _inert(_alt(title[:300]) or self.t["board"])
         pages = self._board_pages(block["id"])
         if not pages:
             lines = [f"- {_inert(' '.join(e['alt'].split())[:500])}" for e in said[:BOARD_LINES]]
-            return f"**{alt}**\n\n" + "\n".join(lines) + "\n" + self._limits(d)
+            return f"**{alt}**\n\n" + "\n".join(lines) + "\n" + notes
         if self.inline:
             images = "".join(f"![{alt}](data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()})\n" for svg in pages)
-            return images + self._limits(d)
+            return images + notes
         embeds = ""
         for n, svg in enumerate(pages):
             path = f"{self.root}/attachments/board-{block['id']}{f'-{n + 1}' if len(pages) > 1 else ''}.svg"
             self.files[path] = svg.encode()
             embeds += f"![[{path}]]\n"
-        return embeds + self._limits(d)
+        return embeds + notes
 
     def _reading_text(self, block: dict) -> str:
         d, t = block["data"], self.t

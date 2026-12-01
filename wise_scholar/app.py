@@ -9,7 +9,7 @@ import time
 import uuid
 from collections import deque
 from collections.abc import Callable
-from contextlib import aclosing, asynccontextmanager
+from contextlib import aclosing, asynccontextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 
-from . import art, bundle, challenge, cleanup, db, diagrams, handwork, hub, model_snapshot, models, quiz, remind, resources, sandbox, speech, tutor, vault, vocab, widgets, wiseboard
+from . import art, bundle, challenge, cleanup, db, diagrams, handwork, hub, model_snapshot, models, quiz, redraw, remind, resources, sandbox, speech, tutor, vault, vocab, widgets, wiseboard
 from .tools import course_plan as plan_tools, lesson_flow as flow_tools, quizzes as quiz_tools, side_turns as side_tools
 from .backends import BACKEND, MCP_SECRET, agy, api, claude, opencode
 from .playbooks import PLAYBOOKS, describe
@@ -366,7 +366,8 @@ def _tool_lines() -> list[str]:
         tools.append(
             "[tools] Handwritten boards: add_board writes math and short text in marker on a whiteboard, beat by beat with a "
             "sentence each, for a derivation, a proof or a worked calculation (read board_help first); extend_board writes "
-            "more on an earlier board, to continue it or to answer a question about it."
+            "more on an earlier board, to continue it or to answer a question about it. redraw_image draws a photo or shaded "
+            "figure from the workspace again as line art with named parts, for a board's svg element."
         )
     if not challenge.HINTS:
         tools.append(
@@ -742,13 +743,19 @@ async def _extract(lesson: dict) -> bool:
 
 async def _background_turn(lesson: dict, prompt: str, kind: str, what: str) -> bool:
     """One turn in a fresh session that only calls the tools of its kind; True when it ended well."""
+    return (await _side_turn(lesson, prompt, kind, what))["ok"]
+
+
+async def _side_turn(lesson: dict, prompt: str, kind: str, what: str, in_call: bool = False) -> dict:
+    """A background turn's last event. in_call: a turn that a tool call of a running turn waits on, which takes no
+    turn slot of its own, since the turn it serves holds one, and waits for no allowance; its caller checks that."""
     token = secrets.token_urlsafe(16)
     tutor.turn_started(lesson, token, kind=kind)
     final = {"ok": False, "error": "stopped"}
     try:
-        if wait := _allowance(_turn_clock, TURNS_PER_HOUR, 3600):
+        if not in_call and (wait := _allowance(_turn_clock, TURNS_PER_HOUR, 3600)):
             await asyncio.sleep(wait)
-        async with _turn_slots:
+        async with nullcontext() if in_call else _turn_slots:
             async with aclosing(backend.run_turn(
                 prompt,
                 session_id=str(uuid.uuid4()),
@@ -767,7 +774,7 @@ async def _background_turn(lesson: dict, prompt: str, kind: str, what: str) -> b
     _record_usage(lesson, kind, final)
     if not final["ok"]:
         log.warning("%s, lesson %s: %s", what, lesson["id"], final["error"])
-    return final["ok"]
+    return final
 
 
 async def _extract_forever() -> None:
@@ -870,6 +877,39 @@ def _start_gist(lesson: dict) -> None:
             _gists.pop(lesson["id"], None)
 
     _gists[lesson["id"]] = asyncio.create_task(run())
+
+
+# --- Redraws: a tool call waits on a turn of its own that draws a workspace image again as SVG with named parts -------
+def _redraw_prompt(lesson: dict, found: dict) -> str:
+    return "\n".join([
+        f"[state] lesson_id={lesson['id']} redraw_id={found['id']} course={_untrusted(lesson['topic'])!r} lesson={_untrusted(lesson['title'])!r}",
+        f"[language] Write any label in {LOCALE_NAMES[lesson['locale']]}.",
+        f"[parts] {', '.join(found['parts'])}",
+        *([f"[focus] {' '.join(_untrusted(found['focus']).split())}"] if found["focus"] else []),
+    ])
+
+
+def _taken(clock: deque[float], limit: int, seconds: float) -> bool:
+    """Records one more event in the rolling window when it has room now, never waiting; whether it had room."""
+    now = time.monotonic()
+    while clock and clock[0] < now - seconds:
+        clock.popleft()
+    if len(clock) >= limit:
+        return False
+    clock.append(now)
+    return True
+
+
+async def run_redraw(lesson: dict, redraw_id: int) -> str | None:
+    """The redraw turn, run while the tool call that asked for it waits, so it never waits for the hourly allowance;
+    why it ended badly, None when it ended well."""
+    if not _taken(_turn_clock, TURNS_PER_HOUR, 3600):
+        return "this server's hourly turn limit is reached, so no redraw turn ran; try again later"
+    found = redraw.get(redraw_id)
+    final = await _side_turn(lesson, _redraw_prompt(lesson, found), "redraw", f"redraw of {found['file']}", in_call=True)
+    if final["ok"]:
+        return None
+    return "the redraw turn was stopped" if final["error"] == "stopped" else f"the redraw turn failed: {final['error']}"
 
 
 # --- Review cards: long cards are made short, and a card missed in review is broken into parts ----------------------
