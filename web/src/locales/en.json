@@ -867,7 +867,16 @@
         "graph": "Claims graph",
         "cards": "Review cards",
         "cleanup": "Publish check",
-        "explore": "Suggested courses"
+        "explore": "Suggested courses",
+        "revisit": "Revisit",
+        "story": "Reading series",
+        "writing": "Writing",
+        "roleplay": "Role-play",
+        "contribution": "Guided contribution",
+        "recap": "Course story",
+        "contribute": "Contribution search",
+        "gist": "Gist board",
+        "redraw": "Image redraw"
       }
     },
     "settings": {

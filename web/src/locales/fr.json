@@ -889,7 +889,16 @@
         "graph": "Graphe des affirmations",
         "cards": "Cartes de révision",
         "cleanup": "Vérification avant publication",
-        "explore": "Cours suggérés"
+        "explore": "Cours suggérés",
+        "revisit": "Révision",
+        "story": "Lecture suivie",
+        "writing": "Écriture",
+        "roleplay": "Jeu de rôle",
+        "contribution": "Contribution guidée",
+        "recap": "Récit du cours",
+        "contribute": "Recherche de contributions",
+        "gist": "Tableau de synthèse",
+        "redraw": "Image redessinée"
       }
     },
     "settings": {

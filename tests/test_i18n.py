@@ -6,7 +6,7 @@ from pathlib import Path
 
 os.environ.setdefault("WISE_SCHOLAR_DB", os.path.join(tempfile.mkdtemp(), "test.db"))
 
-from wise_scholar import app, challenge, registry  # noqa: E402
+from wise_scholar import app, backends, challenge, registry  # noqa: E402
 from wise_scholar.routes import blocks, contributions, courses, learner, lessons, media, sharing  # noqa: E402
 from wise_scholar.playbooks import PLAYBOOKS  # noqa: E402
 
@@ -54,3 +54,8 @@ def test_server_written_sentences_exist_in_each_language_with_their_slot():
     assert set(app.LOCALE_NAMES) == set(blocks.WORD_CARD) == set(LOCALES)
     for question, source in blocks.WORD_CARD.values():
         assert question.count("{}") == source.count("{}") == 1
+
+
+def test_usage_labels_every_turn_kind_in_each_language():
+    for locale in LOCALES.values():
+        assert set(locale["translation"]["usage"]["kinds"]) == set(backends.KINDS)
