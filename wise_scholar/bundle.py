@@ -25,6 +25,14 @@ from . import board, challenge, course_files, db, figures, models, redraw, widge
 
 SCHEMA = 1
 LICENCES = ("CC-BY-SA-4.0", "CC-BY-4.0", "CC-BY-NC-SA-4.0", "all-rights-reserved")
+# The licences a version may take with a board that redraws an image under each source licence: share-alike keeps
+# its own licence, non-commercial needs a licence that forbids commercial use (an all-rights-reserved course may be
+# sold), and no derivatives fits none. A licence the source states
+# in words not recognised is left to whoever stated it.
+REDRAWN_FITS = {
+    "PD": LICENCES, "CC0": LICENCES, "CC-BY": LICENCES, "CC-BY-SA": ("CC-BY-SA-4.0",),
+    "CC-BY-NC": ("CC-BY-NC-SA-4.0",), "CC-BY-NC-SA": ("CC-BY-NC-SA-4.0",),
+}
 # The data fields a version carries of each kind of block; a field not listed is left out of a bundle and of an install.
 _TASK = (*challenge.new(), "pretest", "milestone", "transfer", "form", "helper", "imported")
 SHIPPED = {
@@ -278,7 +286,37 @@ def preview(course_id: int) -> dict:
         "versions": versions(course_id),
         "forked_from": _origin(course),
         "licences": list(LICENCES),
+        "clashes": licence_clashes(course_id),
     }
+
+
+def licence_clashes(course_id: int) -> dict[str, list[str]]:
+    """The titles of the redrawn images on the boards a version would carry that each licence does not fit, by licence."""
+    clashes: dict[str, dict[str, None]] = {}
+    for source in _redrawn_sources(course_id):
+        for lic in set(LICENCES) - _redrawn_fits(source["licence"]):
+            clashes.setdefault(lic, {})[source["title"]] = None
+    return {lic: list(titles) for lic, titles in clashes.items()}
+
+
+def _redrawn_fits(stated: str) -> set[str]:
+    """The licences a version may take with an image under the stated licence: what any licence it names fits."""
+    ids = redraw.licence_ids(stated)
+    return {lic for i in ids for lic in REDRAWN_FITS.get(i, ())} if ids else set(LICENCES)
+
+
+def _redrawn_sources(course_id: int) -> list[dict]:
+    written, finished = written_units(course_id), finished_lessons(course_id)
+    boards = db.rows(
+        "SELECT b.data, l.id, l.concept_id FROM blocks b JOIN lessons l ON l.id = b.lesson_id "
+        "WHERE l.course_id = ? AND b.kind = 'board' AND l.phase IN ('lesson', 'practice') ORDER BY l.id, b.position, b.id",
+        course_id,
+    )
+    return [s for b in boards if _ships(b, written, finished) for s in redraw.sources(json.loads(b["data"] or "{}").get("redrawn"))]
+
+
+def _ships(lesson: dict, written: set[int], finished: set[int]) -> bool:
+    return lesson["concept_id"] in written or (lesson["concept_id"] is None and lesson["id"] in finished)
 
 
 def _origin(course: dict) -> dict | None:
@@ -297,9 +335,9 @@ def versions(course_id: int) -> list[dict]:
 
 def _lessons(course_id: int, written: set[int], unit_keys: dict[int, str], card_keys: dict[int, str], workspace: Path, authored: bool) -> tuple[list[dict], dict[str, str]]:
     """The written lessons with their blocks, and the starter files their exercises begin from."""
-    lessons, files = [], {}
+    lessons, files, finished = [], {}, finished_lessons(course_id)
     for lesson in db.rows("SELECT * FROM lessons WHERE course_id = ? AND phase IN ('lesson', 'practice') ORDER BY id", course_id):
-        if lesson["concept_id"] not in written and not (lesson["concept_id"] is None and lesson["id"] in finished_lessons(course_id)):
+        if not _ships(lesson, written, finished):
             continue
         blocks, summary = _lesson_blocks(lesson["id"], card_keys, workspace, files, authored)
         lessons.append({"key": lesson["key"], "unit": unit_keys.get(lesson["concept_id"]), "title": lesson["title"], "phase": lesson["phase"], "summary": summary, "blocks": blocks})

@@ -1133,6 +1133,7 @@
         "CC-BY-NC-SA-4.0": "CC BY-NC-SA 4.0: لا للاستخدام التجاري",
         "all-rights-reserved": "جميع الحقوق محفوظة"
       },
+      "redrawnLimit": "الصور المعاد رسمها على الألواح تحتفظ بترخيصها، فلا يمكن اختيار إلا التراخيص التي تسمح بها: {{images}}",
       "check": "البحث عن التفاصيل الشخصية",
       "checkHelp": "يقرأ معلّمك النسخة بحثًا عن اسمك ومكان عملك ومساراتك وكل ما قيل لك وحدك، ويقترح تعديلات. التعديل المقبول يغيّر النسخة المنشورة فقط، ولا يغيّر دورتك أبدًا.",
       "checkRun": "افحص هذه النسخة",
@@ -1339,6 +1340,7 @@
     "wait for the check of this course to finish before publishing": "انتظر انتهاء فحص هذه الدورة قبل النشر.",
     "this version is too large to share; ship fewer sources or smaller 3D models": "هذه النسخة أكبر من أن تُشارك؛ أرفق مصادر أقل أو نماذج ثلاثية الأبعاد أصغر.",
     "a 3D model in this course has lost its file; show it again or remove it before publishing": "فقد نموذج ثلاثي الأبعاد في هذه الدورة ملفه؛ اعرضه من جديد أو احذفه قبل النشر.",
+    "an image redrawn on a board does not allow this licence; choose one the publish page offers": "صورة أعيد رسمها على لوح لا تسمح بهذا الترخيص؛ اختر ترخيصًا تعرضه صفحة النشر.",
     "that version is not the one this course can move to": "لا يمكن لهذه الدورة الانتقال إلى هذه النسخة.",
     "wait for the tutor to finish before upgrading": "انتظر حتى ينتهي المعلّم قبل التحديث.",
     "settings can be changed only from this machine, at 127.0.0.1 or localhost": "لا تُغيَّر الإعدادات إلا من هذا الجهاز، على 127.0.0.1 أو localhost",

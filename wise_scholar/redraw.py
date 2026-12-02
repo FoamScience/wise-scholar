@@ -12,7 +12,12 @@ from . import art, db, figures, handwork
 MAX_CHARS = 32_000
 MAX_PARTS = 20
 PART = re.compile(r"[a-z][a-z0-9_]{0,63}")
-NO_DERIVATIVES = re.compile(r"\bND\b|no[- ]?deriv", re.IGNORECASE)
+# A licence as its source states it, its long words cut to their Creative Commons codes before it is read for ids
+_CODES = ((r"attribution", "by"), (r"share[- ]?alike", "sa"), (r"non[- ]?commercial", "nc"), (r"no[- ]?deriv\w*", "nd"))
+_CC = re.compile(r"(?:\bcc|creative commons|licenses/)[- /]?(by(?:[- ](?:nc|sa|nd)\b)*)\b")
+_CC0 = re.compile(r"\bcc[- ]?(?:0|zero)\b")
+_PD = re.compile(r"\bpublic[- ]domain\b|\bpd\b")
+_ND = re.compile(r"\bnd\b")
 SOURCE_CHARS = 500
 MAX_SOURCES = 16
 FOCUS_CHARS = 500
@@ -23,7 +28,7 @@ IN_SCRIPT = re.compile(r"^(svg\b[^\n]*?):[ \t]*(?:\n[ \t]+)?redraw:(\d+)[ \t]*$"
 def source_problem(file: str, parts: list[str], title: str, author: str, licence: str, source: str, workspace: Path) -> str | None:
     if not licence.strip():
         return "error: give the image's licence; a redraw is a derivative of it"
-    if NO_DERIVATIVES.search(licence):
+    if (ids := licence_ids(licence)) and all(i.endswith("ND") for i in ids):
         return f"refused: {licence.strip()} allows no derivatives, so the image cannot be redrawn; find another image"
     if not source.strip():
         return "error: give where the image comes from (its page or the book it is in)"
@@ -36,6 +41,18 @@ def source_problem(file: str, parts: list[str], title: str, author: str, licence
     if not 1 <= len(parts) <= MAX_PARTS or len(set(parts)) != len(parts) or not all(PART.fullmatch(p) for p in parts):
         return f"error: a part name is a lowercase word (letters, digits, _), each named once, 1 to {MAX_PARTS} of them"
     return None
+
+
+def licence_ids(licence: str) -> set[str]:
+    """The licences a stated one names, by id: CC-BY with -NC and -SA or -ND, CC0, PD, or ND for derivatives refused
+    without a Creative Commons licence named; versions are left out. Empty for one not recognised."""
+    text = licence.lower()
+    for long, code in _CODES:
+        text = re.sub(long, code, text)
+    ids = {"CC-" + "-".join(e for e in ("BY", "NC", "SA", "ND") if e.lower() in re.split(r"[- ]", m)) for m in _CC.findall(text)}
+    ids |= {"CC0"} if _CC0.search(text) else set()
+    ids |= {"PD"} if _PD.search(text) else set()
+    return ids or ({"ND"} if _ND.search(text) else set())
 
 
 def image_path(workspace: Path, file: str) -> Path | None:

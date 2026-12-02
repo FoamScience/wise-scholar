@@ -57,6 +57,7 @@ def publish_version(course_id: int, body: Publish) -> dict:
             raise HTTPException(409, "no lesson of this course is finished or prepared for offline study yet, so there is nothing to publish")
         if course_id in _checks:
             raise HTTPException(409, "wait for the check of this course to finish before publishing")
+        _check_licence(course_id, body.licence)
         return bundle.publish(course_id, notes=body.notes, licence=body.licence, forkable=body.forkable, sources=body.sources,
                               source_dir=core.SOURCES, store=core.VERSIONS, again=waited)
     except bundle.TooLarge as e:
@@ -67,6 +68,12 @@ def publish_version(course_id: int, body: Publish) -> dict:
         raise HTTPException(409, "a 3D model in this course has lost its file; show it again or remove it before publishing") from None
     finally:
         turn.release()
+
+
+def _check_licence(course_id: int, licence: str) -> None:
+    if clashing := bundle.licence_clashes(course_id).get(licence):
+        log.warning("version of course %s not published: %s does not fit the redrawn images %s", course_id, licence, clashing)
+        raise HTTPException(409, "an image redrawn on a board does not allow this licence; choose one the publish page offers")
 
 
 # --- Publish check: before a version goes out, the tutor reads it for what points at its author -------------------
