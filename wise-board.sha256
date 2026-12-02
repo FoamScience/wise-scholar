@@ -1,8 +1,8 @@
 # sha256 of each wise-board-<version>-<target> archive for the version in wise-board.version, in sha256sum format.
 # Update it in the same commit as wise-board.version, from the release's SHA256SUMS cross-checked against its per-archive
 # .sha256 assets and the downloaded archives (`gh release download wise-board-v<version>`, then `sha256sum -c SHA256SUMS`).
-9267612ce52a02e8e92d574ac63208d4232c76156c8e3aa83c21dc4c3d66eacb  wise-board-0.1.0-aarch64-apple-darwin.tar.gz
-8c4a661c8d57b4fc0f57c52563938f60fbcb5906be56e972f85676dce30192c3  wise-board-0.1.0-aarch64-unknown-linux-musl.tar.gz
-98be07bdbc2ad4d328bed0d5a982122de6bd366872cc63137b2cfd6901907d2c  wise-board-0.1.0-x86_64-apple-darwin.tar.gz
-8b77c6d68fd587ef65617b2ae3ac39badb051465f9b74ac2cf9d607a60395828 *wise-board-0.1.0-x86_64-pc-windows-msvc.zip
-e3936d8ed3800959438fad2704c0fc7406c07e4a42eb029ef71aa5c0f726c31e  wise-board-0.1.0-x86_64-unknown-linux-musl.tar.gz
+2df5920d0a24dcdeeefd4c04cd12b4ec2cf981b82173c91c01d9f171e0aedf87  wise-board-0.1.1-aarch64-apple-darwin.tar.gz
+4c92399b8425efceedd642eaa1baddd74ae8249c602c1d02611f901655ae1b9f  wise-board-0.1.1-aarch64-unknown-linux-musl.tar.gz
+99ea2ddba9ca2a5d7fde71f3007678fe6102e302c3ab8cdf8abca2351a4c46a0  wise-board-0.1.1-x86_64-apple-darwin.tar.gz
+907a9ec6857303c80a4af43b39c5b3f3b7738b197582d38ebe7b9cd25d78279a *wise-board-0.1.1-x86_64-pc-windows-msvc.zip
+6e07e83e9a2a5978c32f64271a2b7ff26f4a9e6b6b6268a24c208b79da00a08c  wise-board-0.1.1-x86_64-unknown-linux-musl.tar.gz
