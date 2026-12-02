@@ -1067,6 +1067,7 @@
         "CC-BY-NC-SA-4.0": "CC BY-NC-SA 4.0 : pas d'usage commercial",
         "all-rights-reserved": "Tous droits réservés"
       },
+      "redrawnLimit": "Les images redessinées sur les tableaux gardent leur propre licence : seules les licences qu'elles autorisent peuvent être choisies : {{images}}",
       "check": "Chercher les détails personnels",
       "checkHelp": "Votre tuteur relit la version pour votre nom, votre employeur, vos chemins et tout ce qui ne s'adressait qu'à vous, et propose des modifications. Une modification acceptée change seulement la version publiée, jamais votre cours.",
       "checkRun": "Vérifier cette version",
@@ -1273,6 +1274,7 @@
     "wait for the check of this course to finish before publishing": "Attendez la fin de la vérification de ce cours avant de publier.",
     "this version is too large to share; ship fewer sources or smaller 3D models": "Cette version est trop volumineuse pour être partagée ; joignez moins de sources ou des modèles 3D plus légers.",
     "a 3D model in this course has lost its file; show it again or remove it before publishing": "Un modèle 3D de ce cours a perdu son fichier ; affichez-le à nouveau ou retirez-le avant de publier.",
+    "an image redrawn on a board does not allow this licence; choose one the publish page offers": "Une image redessinée sur un tableau n'autorise pas cette licence ; choisissez-en une que la page de publication propose.",
     "that version is not the one this course can move to": "Ce cours ne peut pas passer à cette version.",
     "wait for the tutor to finish before upgrading": "Attendez que le tuteur ait fini avant de mettre à jour.",
     "settings can be changed only from this machine, at 127.0.0.1 or localhost": "Les réglages ne se modifient que depuis cette machine, à 127.0.0.1 ou localhost",

@@ -281,7 +281,8 @@ async def redraw_image(lesson_id: int, file: str, parts: list[str], title: str, 
     nucleus or cell_wall; the board's annotations reach them as `<element>.<part>`. title, author, licence, source:
     the image's title, its author ("unknown" when not given), its licence as stated (CC BY-SA 4.0, public domain) and
     where it comes from (its page's address or the book it is in); a redraw is a derivative, so they go with every
-    board that draws it, and an image whose licence allows no derivatives is refused. focus: what the drawing is
+    board that draws it; an image whose licence allows no derivatives is refused, and a share-alike or
+    non-commercial one limits the licences the course can be published under. focus: what the drawing is
     for, in a sentence: what to keep, which words to write on it."""
     lesson = db.lesson(lesson_id)
     if not lesson:

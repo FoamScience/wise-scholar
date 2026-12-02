@@ -19,7 +19,7 @@ const row = 'flex flex-wrap items-center gap-2'
 const card = 'flex flex-col gap-3 border-t border-border pt-6 [&>:last-child]:mb-0'
 const select = 'h-auto min-h-11 w-full py-2 text-start whitespace-normal hover:border-foreground *:data-[slot=select-value]:line-clamp-none'
 
-type Licence = 'CC-BY-SA-4.0' | 'CC-BY-4.0' | 'CC-BY-NC-SA-4.0' | 'all-rights-reserved'
+export type Licence = 'CC-BY-SA-4.0' | 'CC-BY-4.0' | 'CC-BY-NC-SA-4.0' | 'all-rights-reserved'
 type Version = { hash: string; number: number; notes: string; licence: Licence; forkable: number; published: string; written: number; units: number }
 type Preview = {
   sources: { id: number; name: string; size: number }[]
@@ -30,12 +30,45 @@ type Preview = {
   versions: Version[]
   forked_from: { topic: string; number: number; forkable: boolean } | null
   licences: Licence[]
+  clashes: Partial<Record<Licence, string[]>>
 }
 type EditTarget = 'block' | 'card' | 'file' | 'course' | 'summary'
 type EditStatus = 'proposed' | 'accepted' | 'rejected'
 type Edit = { id: number; target: EditTarget; ref: string; old: string; new: string; reason: string; status: EditStatus; lesson: string | null }
 type Link = { id: string; url: string; hash: string; created: string; revoked: string | null }
 type Check = { running: boolean; failed: boolean; checked: string | null; edits: Edit[] }
+
+/** The licence chosen, or the first one every redrawn image allows when it does not. */
+export function openLicence(preview: Licences, chosen: Licence): Licence {
+  return preview.clashes[chosen] ? (preview.licences.find((l) => !preview.clashes[l]) ?? chosen) : chosen
+}
+
+type Licences = Pick<Preview, 'licences' | 'clashes'>
+
+export const licenceOptions = (preview: Licences) => preview.licences.map((l) => ({ licence: l, disabled: !!preview.clashes[l] }))
+
+/** The licence to publish under; one an image redrawn on a board does not allow cannot be chosen, and those images are named. */
+export function LicenceChoice({ preview, licence, onLicence }: { preview: Licences; licence: Licence; onLicence: (l: Licence) => void }) {
+  const { t } = useTranslation()
+  const images = [...new Set(Object.values(preview.clashes).flat())]
+  return (
+    <>
+      <Select value={licence} items={Object.fromEntries(preview.licences.map((l) => [l, t(`publish.licences.${l}`)]))} onValueChange={(next) => onLicence(next as Licence)}>
+        <SelectTrigger id="publish-licence" className={select}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent alignItemWithTrigger={false}>
+          {licenceOptions(preview).map(({ licence: l, disabled }) => (
+            <SelectItem key={l} value={l} disabled={disabled} className="*:first:shrink *:first:whitespace-normal">
+              {t(`publish.licences.${l}`)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {images.length > 0 && <p className={small}>{t('publish.redrawnLimit', { images: images.join(', ') })}</p>}
+    </>
+  )
+}
 
 /** Freeze the course as a version anyone can import, after checking what it carries; and its earlier versions. */
 export function PublishPage({ courseId }: { courseId: number }) {
@@ -50,7 +83,10 @@ export function PublishPage({ courseId }: { courseId: number }) {
   const [stale, setStale] = useState(0)
 
   useEffect(() => {
-    api<Preview>(`/api/courses/${courseId}/publish`).then(setPreview, (e: Error) => setError(e.message))
+    api<Preview>(`/api/courses/${courseId}/publish`).then((found) => {
+      setPreview(found)
+      setLicence((chosen) => openLicence(found, chosen))
+    }, (e: Error) => setError(e.message))
   }, [courseId])
   const { check, startCheck, decide } = useCourseCheck(courseId, setError)
   const shared = useSharedLinks(setError)
@@ -102,18 +138,7 @@ export function PublishPage({ courseId }: { courseId: number }) {
           <label className={label} htmlFor="publish-licence">
             {t('publish.licence')}
           </label>
-          <Select value={licence} items={Object.fromEntries(preview.licences.map((l) => [l, t(`publish.licences.${l}`)]))} onValueChange={(next) => setLicence(next as Licence)}>
-            <SelectTrigger id="publish-licence" className={select}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent alignItemWithTrigger={false}>
-              {preview.licences.map((l) => (
-                <SelectItem key={l} value={l} className="*:first:shrink *:first:whitespace-normal">
-                  {t(`publish.licences.${l}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <LicenceChoice preview={preview} licence={licence} onLicence={setLicence} />
           <label className={row}>
             <Checkbox checked={forkable} onCheckedChange={setForkable} />
             <span>{t('publish.forkable')}</span>
