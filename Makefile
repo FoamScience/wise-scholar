@@ -13,8 +13,8 @@ WISE_BOARD_BIN ?= $(wildcard $(CURDIR)/bin/wise-board/wise-board)
 export WISE_BOARD_BIN
 WISE_BOARD_TARGET ?=
 WISE_BOARD_STAMP = bin/wise-board/.stamp-$(strip $(file <wise-board.version))-$(or $(WISE_BOARD_TARGET),host)
-# 1 builds the image with wise-board in it
-WISE_BOARD_IMAGE ?= 0
+# 0 builds the image without wise-board
+WISE_BOARD_IMAGE ?= 1
 
 help: ## list the targets
 	@grep -hE '^[A-Za-z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{ printf "  %-12s %s\n", $$1, $$2 }'

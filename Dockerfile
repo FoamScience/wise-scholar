@@ -14,13 +14,12 @@ RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-# wise-board, a separate proprietary binary under its own EULA: --build-arg WISE_BOARD=1 fetches the version pinned in
-# wise-board.version and checks it against the digest pinned in wise-board.sha256; without it the server has no
-# handwritten boards. There is no gh here, so provenance is not attested unless WISE_BOARD_ATTEST=require fails it.
+# wise-board, a separate proprietary binary under its own EULA: by default the build fetches the version pinned in
+# wise-board.version from GitHub and checks it against the digest pinned in wise-board.sha256. --build-arg WISE_BOARD=0
+# builds without it (and without reaching GitHub); the server then has no handwritten boards.
 FROM base AS wise-board
-ARG WISE_BOARD=0
+ARG WISE_BOARD=1
 ARG WISE_BOARD_BASE_URL
-ARG WISE_BOARD_ATTEST=auto
 WORKDIR /src
 COPY wise-board.version wise-board.sha256 ./
 COPY scripts/fetch-wise-board.sh scripts/
@@ -44,7 +43,7 @@ COPY wise_scholar/ wise_scholar/
 COPY diagrams/render.mjs diagrams/
 COPY --from=web /src/web/dist web/dist
 COPY --from=wise-board /opt/wise-board /opt/wise-board
-ARG WISE_BOARD=0
+ARG WISE_BOARD=1
 LABEL io.wise-scholar.wise-board.included="$WISE_BOARD" \
       io.wise-scholar.wise-board.notice="1: contains the separately licensed proprietary wise-board binary, EULA at /opt/wise-board/EULA.md"
 RUN mkdir data workspace && chown app:app data workspace

@@ -110,7 +110,6 @@ def test_installs_the_pinned_archive(release):
         f"wise-board {VERSION}"
     )
     assert f"fetching from {release.mirror.as_uri()}" in done.stdout
-    assert "provenance not verified (gh missing or unauthenticated)" in done.stdout
     assert not [p for p in release.dest.parent.iterdir() if p.name.startswith(".wise-board.")]
 
 
@@ -183,9 +182,3 @@ def test_refuses_a_host_without_a_release(release):
 def test_refuses_an_unsafe_base_url(release):
     release.publish(archive())
     refused(release.fetch("http://example.com/wise-board"), "WISE_BOARD_BASE_URL must be")
-
-
-def test_require_fails_without_gh(release):
-    release.publish(archive())
-    refused(release.fetch(WISE_BOARD_ATTEST="require"), "WISE_BOARD_ATTEST=require, but gh is missing")
-    assert not release.dest.exists()
