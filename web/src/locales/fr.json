@@ -345,7 +345,7 @@
       "kindResearch": "Mes articles de recherche",
       "researchLabel": "Quel thème vos articles ont-ils en commun ?",
       "researchPlaceholder": "Mouillage sur parois rugueuses, repliement des protéines…",
-      "researchHelp": "Ajoutez jusqu'à 30 articles sur ce thème, 600 Mo en tout, dans Supports. Le tuteur enseigne le domaine sur lequel ils s'appuient, puis les articles eux-mêmes. Un cours tiré d'articles ne peut pas être publié.",
+      "researchHelp": "Ajoutez jusqu'à 30 articles sur ce thème, 600 Mo en tout, dans Supports. Le tuteur enseigne le domaine sur lequel ils s'appuient, puis les articles eux-mêmes. Un cours tiré d'articles ne peut pas être publié. Un article d'un autre domaine est marqué « hors thème ? » ; un article hors sujet de votre propre domaine ne l'est pas, vérifiez-les vous-même.",
       "courses": "Vos cours",
       "archived": "Cours archivés ({{n}})",
       "interviewOpen": "entretien non terminé",
@@ -708,7 +708,7 @@
       "add": "Ajouter un fichier",
       "help": "Un livre, une documentation ou vos notes. Le tuteur y cherche et lit une section à la fois.",
       "offTheme": "hors thème ?",
-      "offThemeNote": "Les articles marqués « hors thème ? » s'éloignent des autres. Retirez-en un s'il n'a pas sa place ici ; gardez-le sinon."
+      "offThemeNote": "Les articles marqués « hors thème ? » semblent venir d'un autre domaine que les autres. Retirez-en un s'il n'a pas sa place ici ; gardez-le sinon. Un article hors sujet de votre propre domaine n'est pas marqué."
     },
     "cast": {
       "quiz": "Podcast-quiz",

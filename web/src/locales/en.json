@@ -335,7 +335,7 @@
       "kindResearch": "My research papers",
       "researchLabel": "What theme do your papers share?",
       "researchPlaceholder": "Wetting on rough walls, protein folding…",
-      "researchHelp": "Add up to 30 papers on this theme, 600 MB in all, under Materials. The tutor teaches the field they build on, then the papers themselves. A course from papers cannot be published.",
+      "researchHelp": "Add up to 30 papers on this theme, 600 MB in all, under Materials. The tutor teaches the field they build on, then the papers themselves. A course from papers cannot be published. A paper from another field gets marked “off the theme?”; an off-topic paper from your own field does not, so check those yourself.",
       "courses": "Your courses",
       "archived": "Archived courses ({{n}})",
       "interviewOpen": "interview not finished",
@@ -689,7 +689,7 @@
       "add": "Add a file",
       "help": "A book, documentation or your notes. The tutor searches it and reads one section at a time.",
       "offTheme": "off the theme?",
-      "offThemeNote": "Papers marked “off the theme?” read far from the others. Remove one if it does not belong here; keep it if it does."
+      "offThemeNote": "Papers marked “off the theme?” read as if from another field than the others. Remove one if it does not belong here; keep it if it does. An off-topic paper from your own field is not marked."
     },
     "cast": {
       "quiz": "Quiz-cast",
