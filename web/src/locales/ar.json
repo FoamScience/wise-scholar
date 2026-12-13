@@ -795,6 +795,48 @@
       "preparing": "جارٍ تحضير ملف PDF…",
       "obsidian": "تصدير إلى Obsidian"
     },
+    "papers": {
+      "label": "أوراقك البحثية",
+      "help": "قبل المقابلة يقرأ المعلم كل ورقة مرة واحدة ليعرف ما تفترض أنك تعرفه وما تضيفه. حتى الدرس الأول، تُقرأ الورقة التي تضيفها لاحقًا وحدها.",
+      "estimate_zero": "لا أوراق للقراءة",
+      "estimate_one": "ورقة واحدة للقراءة، نحو {{tokens}} رمز",
+      "estimate_two": "ورقتان للقراءة، نحو {{tokens}} رمز",
+      "estimate_few": "{{count}} أوراق للقراءة، نحو {{tokens}} رمز",
+      "estimate_many": "{{count}} ورقة للقراءة، نحو {{tokens}} رمز",
+      "estimate_other": "{{count}} ورقة للقراءة، نحو {{tokens}} رمز",
+      "cost": "التكلفة التقديرية نحو {{cost}}",
+      "noPrice": "تكلفة هذا النموذج غير معروفة",
+      "read_zero": "اقرأ الأوراق",
+      "read_one": "اقرأ الورقة",
+      "read_two": "اقرأ الورقتين",
+      "read_few": "اقرأ الأوراق الـ{{count}}",
+      "read_many": "اقرأ الأوراق الـ{{count}}",
+      "read_other": "اقرأ الأوراق الـ{{count}}",
+      "concepts_zero": "لا مفاهيم",
+      "concepts_one": "مفهوم واحد",
+      "concepts_two": "مفهومان",
+      "concepts_few": "{{count}} مفاهيم",
+      "concepts_many": "{{count}} مفهومًا",
+      "concepts_other": "{{count}} مفهوم",
+      "status": {
+        "processing": "قيد المعالجة…",
+        "unread": "لم تُقرأ",
+        "reading": "قيد القراءة…"
+      },
+      "cut": "لا يُقرأ إلا الجزء الأول",
+      "cutNote_zero": "لا ورقة أطول مما تسعه قراءة واحدة.",
+      "cutNote_one": "ورقة واحدة أطول مما تسعه قراءة واحدة: لا يُقرأ إلا جزؤها الأول.",
+      "cutNote_two": "ورقتان أطول مما تسعه قراءة واحدة: لا يُقرأ إلا جزؤهما الأول.",
+      "cutNote_few": "{{count}} أوراق أطول مما تسعه قراءة واحدة: لا يُقرأ إلا جزؤها الأول.",
+      "cutNote_many": "{{count}} ورقة أطول مما تسعه قراءة واحدة: لا يُقرأ إلا جزؤها الأول.",
+      "cutNote_other": "{{count}} ورقة أطول مما تسعه قراءة واحدة: لا يُقرأ إلا جزؤها الأول.",
+      "reason": {
+        "turn": "فشلت القراءة",
+        "unrecorded": "لم تسجّل القراءة شيئًا"
+      },
+      "done": "قُرئت كل الأوراق.",
+      "settled": "بدأت الدروس: صارت الأوراق ثابتة."
+    },
     "scope": {
       "label": "قبل المقابلة (اختياري)",
       "details": "تفاصيل إضافية عن الدورة",
@@ -971,7 +1013,8 @@
         "recap": "قصة الدورة",
         "contribute": "البحث عن مساهمات",
         "gist": "سبورة الخلاصة",
-        "redraw": "إعادة رسم صورة"
+        "redraw": "إعادة رسم صورة",
+        "papers": "قراءة الأوراق البحثية"
       }
     },
     "settings": {
@@ -1376,6 +1419,12 @@
     "the registry address in the settings is not valid": "عنوان السجل في الإعدادات غير صالح",
     "the bundle file cannot be read": "تعذّرت قراءة ملف الحزمة",
     "the registry answered something this app cannot read": "أجاب السجل بما لا يستطيع هذا التطبيق قراءته",
-    "no course registry is set up": "لم يُعدّ أي سجل للمقررات"
+    "no course registry is set up": "لم يُعدّ أي سجل للمقررات",
+    "only a course from research papers has its papers read": "لا تُقرأ الأوراق إلا في دورة مبنية على أوراق بحثية",
+    "papers are read only until the first lesson": "لا تُقرأ الأوراق إلا حتى الدرس الأول",
+    "the papers are being read already": "الأوراق قيد القراءة بالفعل",
+    "wait until every file is processed": "انتظر حتى تتم معالجة كل الملفات",
+    "every paper is read already": "قُرئت كل الأوراق بالفعل",
+    "the papers changed since the estimate; look at it again": "تغيّرت الأوراق منذ التقدير؛ راجعه من جديد"
   }
 }

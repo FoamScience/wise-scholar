@@ -717,6 +717,38 @@ MIGRATIONS = [
     """,
     # kind: what the course is built from, a topic the learner names or the learner's research papers on one theme
     "ALTER TABLE courses ADD COLUMN kind TEXT NOT NULL DEFAULT 'topic' CHECK (kind IN ('topic', 'research'));",
+    # A research course's papers, each read once by a turn of its own: what the paper assumes the reader knows
+    # (background) and what it adds (contribution), each with the ids of the sections that say so.
+    """
+    CREATE TABLE paper_readings (
+        source_id INTEGER PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
+        course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+        ok INTEGER NOT NULL,
+        created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE paper_concepts (
+        id INTEGER PRIMARY KEY,
+        course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+        source_id INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('background', 'contribution')),
+        gist TEXT NOT NULL,
+        sections TEXT NOT NULL
+    );
+    CREATE INDEX paper_concepts_course ON paper_concepts(course_id);
+    CREATE INDEX paper_concepts_source ON paper_concepts(source_id);
+    """,
+    # error: why a reading recorded nothing, turn (the turn failed first) or unrecorded (it ended without recording).
+    # paper_sizes: about how many tokens of a ready file one reading holds, and whether the file goes on past them;
+    # counted once, so the estimate never reads the text again.
+    """
+    ALTER TABLE paper_readings ADD COLUMN error TEXT CHECK (error IN ('turn', 'unrecorded'));
+    CREATE TABLE paper_sizes (
+        source_id INTEGER PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
+        tokens INTEGER NOT NULL,
+        cut INTEGER NOT NULL
+    );
+    """,
 ]
 
 DB_PATH.parent.mkdir(exist_ok=True)
@@ -2075,6 +2107,49 @@ def finish_source(source_id: int, sections: list[tuple[str, str]], error: str | 
 def delete_source(source_id: int) -> None:
     conn.execute("DELETE FROM source_sections WHERE source_id = ?", (source_id,))
     conn.execute("DELETE FROM sources WHERE id = ?", (source_id,))
+
+
+def record_paper(course_id: int, source_id: int, concepts: list[dict]) -> None:
+    """What one paper assumes and adds, in place of what an earlier reading of it recorded."""
+    conn.execute("BEGIN")
+    try:
+        conn.execute("DELETE FROM paper_concepts WHERE source_id = ?", (source_id,))
+        conn.executemany(
+            "INSERT INTO paper_concepts (course_id, source_id, name, role, gist, sections) VALUES (?, ?, ?, ?, ?, ?)",
+            [(course_id, source_id, c["name"], c["role"], c["gist"], json.dumps(c["sections"])) for c in concepts],
+        )
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+
+
+def paper_read(course_id: int, source_id: int, error: str | None) -> None:
+    """How the last reading of a paper ended: error None once it recorded the paper; nothing for a paper removed while it
+    was read."""
+    conn.execute(
+        "INSERT INTO paper_readings (source_id, course_id, ok, error) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM sources WHERE id = ?) "
+        "ON CONFLICT (source_id) DO UPDATE SET ok = excluded.ok, error = excluded.error, created = CURRENT_TIMESTAMP",
+        (source_id, course_id, int(error is None), error, source_id),
+    )
+
+
+def paper_concepts(course_id: int) -> list[dict]:
+    return [
+        {**c, "sections": json.loads(c["sections"])}
+        for c in rows("SELECT id, source_id, name, role, gist, sections FROM paper_concepts WHERE course_id = ? ORDER BY id", course_id)
+    ]
+
+
+def papers(course_id: int) -> list[dict]:
+    """The course's files that were read into text, each with its characters, how its last reading ended (ok: None for
+    one never read) and the concepts recorded from it."""
+    return rows(
+        "SELECT s.id, s.name, s.status, (SELECT COALESCE(SUM(LENGTH(x.text)), 0) FROM source_sections x WHERE x.source_id = s.id) AS chars, "
+        "r.ok, (SELECT COUNT(*) FROM paper_concepts k WHERE k.source_id = s.id) AS concepts "
+        "FROM sources s LEFT JOIN paper_readings r ON r.source_id = s.id WHERE s.course_id = ? AND s.status != 'failed' ORDER BY s.id",
+        course_id,
+    )
 
 
 def source_section(section_id: int) -> dict | None:

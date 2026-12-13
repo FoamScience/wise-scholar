@@ -12,6 +12,7 @@ import { lessonTitle, lessonView, moduleRuns, outlineOf, replayShown, unitDone }
 import { OutlineCard } from './Outline'
 import type { Block, Concept, CourseDetail, Lesson, Ranked, Resource, SetupStep } from './course'
 import { ScopeCard, ScopeForm } from './Scope'
+import { PapersPanel } from './Papers'
 import type { Source } from './Sources'
 import { MAP_ROW, ModuleGroup, SideMenu } from './CourseMap'
 import { AskButton, ChatPanel, PaneSwitcher } from './Chat'
@@ -578,7 +579,7 @@ function useUnitNav(course: CourseDetail | null, setLessonId: (id: number) => vo
   return { held, pane, setPane, asking, setAsking, showLesson, unmetNeeds, openConcept, opened, openLesson }
 }
 
-/** Under the title: the unit's outline, a prepared course's handouts, and the interview's scope. */
+/** Under the title: the unit's outline, a prepared course's handouts, and the interview's papers and scope. */
 function LessonIntro(props: {
   course: CourseDetail
   lesson: Lesson
@@ -607,6 +608,7 @@ function LessonIntro(props: {
           <a className={LINK} href={`#/lesson/${lesson.id}/handout/student`}>{t('handout.student')}</a>
         </div>
       )}
+      {lesson.phase === 'interview' && course.kind === 'research' && <PapersPanel courseId={course.id} onError={props.onError} />}
       {lesson.phase === 'interview' &&
         (course.started ? (
           <ScopeCard course={course} />

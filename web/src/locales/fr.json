@@ -738,6 +738,36 @@
       "preparing": "Préparation du PDF…",
       "obsidian": "Exporter pour Obsidian"
     },
+    "papers": {
+      "label": "Vos articles",
+      "help": "Avant l'entretien, le tuteur lit chaque article une fois pour ce qu'il suppose connu et ce qu'il apporte. Jusqu'à la première leçon, un article ajouté plus tard est lu à part.",
+      "estimate_one": "{{count}} article à lire, environ {{tokens}} jetons",
+      "estimate_many": "{{count}} articles à lire, environ {{tokens}} jetons",
+      "estimate_other": "{{count}} articles à lire, environ {{tokens}} jetons",
+      "cost": "coût estimé environ {{cost}}",
+      "noPrice": "le coût de ce modèle n'est pas connu",
+      "read_one": "Lire l'article",
+      "read_many": "Lire les {{count}} articles",
+      "read_other": "Lire les {{count}} articles",
+      "concepts_one": "{{count}} notion",
+      "concepts_many": "{{count}} notions",
+      "concepts_other": "{{count}} notions",
+      "status": {
+        "processing": "traitement…",
+        "unread": "non lu",
+        "reading": "lecture…"
+      },
+      "cut": "seule la première partie est lue",
+      "cutNote_one": "{{count}} article dépasse ce qu'une lecture contient : seule sa première partie est lue.",
+      "cutNote_many": "{{count}} articles dépassent ce qu'une lecture contient : seule leur première partie est lue.",
+      "cutNote_other": "{{count}} articles dépassent ce qu'une lecture contient : seule leur première partie est lue.",
+      "reason": {
+        "turn": "la lecture a échoué",
+        "unrecorded": "la lecture n'a rien retenu"
+      },
+      "done": "Tous les articles sont lus.",
+      "settled": "Les leçons ont commencé : les articles sont fixés."
+    },
     "scope": {
       "label": "Avant l'entretien (facultatif)",
       "details": "Précisions sur le cours",
@@ -905,7 +935,8 @@
         "recap": "Récit du cours",
         "contribute": "Recherche de contributions",
         "gist": "Tableau de synthèse",
-        "redraw": "Image redessinée"
+        "redraw": "Image redessinée",
+        "papers": "Lecture des articles"
       }
     },
     "settings": {
@@ -1310,6 +1341,12 @@
     "the registry address in the settings is not valid": "l'adresse du registre dans les réglages n'est pas valide",
     "the bundle file cannot be read": "le fichier du paquet est illisible",
     "the registry answered something this app cannot read": "le registre a répondu quelque chose que cette application ne sait pas lire",
-    "no course registry is set up": "aucun registre de cours n'est configuré"
+    "no course registry is set up": "aucun registre de cours n'est configuré",
+    "only a course from research papers has its papers read": "seul un cours tiré d'articles de recherche fait lire ses articles",
+    "papers are read only until the first lesson": "les articles ne sont lus que jusqu'à la première leçon",
+    "the papers are being read already": "les articles sont déjà en cours de lecture",
+    "wait until every file is processed": "attendez que chaque fichier soit traité",
+    "every paper is read already": "tous les articles sont déjà lus",
+    "the papers changed since the estimate; look at it again": "les articles ont changé depuis l'estimation ; regardez-la de nouveau"
   }
 }
