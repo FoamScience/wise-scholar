@@ -17,8 +17,8 @@ type CourseUsage = Sums & {
   kinds: (Sums & { kind: string })[]
 }
 
-const tokens = (n: number) => new Intl.NumberFormat(i18n.language, { notation: 'compact', maximumFractionDigits: 1, numberingSystem: 'latn' }).format(n)
-const dollars = (n: number | null) =>
+export const tokens = (n: number) => new Intl.NumberFormat(i18n.language, { notation: 'compact', maximumFractionDigits: 1, numberingSystem: 'latn' }).format(n)
+export const dollars = (n: number | null) =>
   n === null ? '–' : new Intl.NumberFormat(i18n.language, { style: 'currency', currency: 'USD', maximumFractionDigits: n < 1 ? 3 : 2, numberingSystem: 'latn' }).format(n)
 
 /** Tokens and API-equivalent cost of every agent turn, per course and lesson. */

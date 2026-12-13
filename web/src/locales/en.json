@@ -719,6 +719,32 @@
       "preparing": "Preparing the PDF…",
       "obsidian": "Export for Obsidian"
     },
+    "papers": {
+      "label": "Your papers",
+      "help": "Before the interview, the tutor reads each paper once for what it assumes you know and what it adds. Until the first lesson, a paper you add later is read on its own.",
+      "estimate_one": "{{count}} paper to read, about {{tokens}} tokens",
+      "estimate_other": "{{count}} papers to read, about {{tokens}} tokens",
+      "cost": "estimated cost about {{cost}}",
+      "noPrice": "the cost is not known for this model",
+      "read_one": "Read the paper",
+      "read_other": "Read the {{count}} papers",
+      "concepts_one": "{{count}} concept",
+      "concepts_other": "{{count}} concepts",
+      "status": {
+        "processing": "processing…",
+        "unread": "not read",
+        "reading": "reading…"
+      },
+      "cut": "only the first part is read",
+      "cutNote_one": "{{count}} paper is longer than one reading holds: only its first part is read.",
+      "cutNote_other": "{{count}} papers are longer than one reading holds: only their first part is read.",
+      "reason": {
+        "turn": "the reading failed",
+        "unrecorded": "the reading recorded nothing"
+      },
+      "done": "Every paper is read.",
+      "settled": "The lessons have started: the papers are settled."
+    },
     "scope": {
       "label": "Before the interview (optional)",
       "details": "More details on the course",
@@ -883,7 +909,8 @@
         "recap": "Course story",
         "contribute": "Contribution search",
         "gist": "Gist board",
-        "redraw": "Image redraw"
+        "redraw": "Image redraw",
+        "papers": "Paper reading"
       }
     },
     "settings": {

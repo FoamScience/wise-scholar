@@ -389,3 +389,61 @@ async def keep_redraw(lesson_id: int, redraw_id: int, svg: str) -> str:
     redraw.keep(redraw_id, drawing)
     warnings = notes.removeprefix("ok").strip()
     return f"kept; wise-board warns:\n{warnings}\nFix it and call again, or end the turn" if warnings else "kept; end the turn"
+
+
+PAPER_CONCEPTS = (1, 40)
+PAPER_NAME_CHARS = 120
+PAPER_GIST_CHARS = 300
+paper_jobs: dict[int, dict] = {}  # course id -> {"source_id", "done"}, the paper its running papers turn reads
+
+
+class PaperConcept(BaseModel):
+    name: str
+    role: Literal["background", "contribution"]
+    gist: str
+    sections: list[int]
+
+
+@mcp.tool()
+async def record_paper(course_id: int, source_id: int, concepts: list[PaperConcept]) -> str:
+    """Record what the paper assumes its reader knows and what it adds, all in one call; calling again replaces it.
+
+    1 to 40 concepts. name: the concept as a textbook index would list it, under 120 characters, each name once.
+    role: background, a concept the paper uses without teaching it; contribution, a result, method or claim the
+    paper itself adds. gist: one sentence under 300 characters, what the paper takes it to be or what it adds.
+    sections: the ids of the [section] lines that state or use it, at least one.
+    """
+    job = paper_jobs.get(course_id)
+    if job is None or job["source_id"] != source_id:
+        return f"error: paper {source_id} is not the one this turn reads"
+    if not db.row("SELECT 1 FROM sources WHERE id = ?", source_id):
+        return "error: the learner removed this paper; end the turn"
+    entries = [{"name": " ".join(c.name.split()), "role": c.role, "gist": " ".join(c.gist.split()), "sections": sorted(set(c.sections))} for c in concepts]
+    if problem := _paper_error(entries, source_id):
+        return problem
+    db.record_paper(course_id, source_id, entries)
+    job["done"] = True
+    return f"recorded {len(entries)} concepts; end the turn"
+
+
+def _paper_count_error(entries: list[dict]) -> str | None:
+    if not PAPER_CONCEPTS[0] <= len(entries) <= PAPER_CONCEPTS[1]:
+        return f"error: give {PAPER_CONCEPTS[0]} to {PAPER_CONCEPTS[1]} concepts"
+    names = [e["name"].casefold() for e in entries]
+    if len(set(names)) != len(names):
+        return "error: every concept needs its own name"
+    return None
+
+
+def _paper_error(entries: list[dict], source_id: int) -> str | None:
+    if problem := _paper_count_error(entries):
+        return problem
+    own = {r["id"] for r in db.rows("SELECT id FROM source_sections WHERE source_id = ?", source_id)}
+    for e in entries:
+        if not e["name"] or len(e["name"]) > PAPER_NAME_CHARS or not e["gist"] or len(e["gist"]) > PAPER_GIST_CHARS:
+            return f"error: {e['name']!r} needs a name under {PAPER_NAME_CHARS} characters and a gist under {PAPER_GIST_CHARS}"
+        if not e["sections"]:
+            return f"error: {e['name']!r} needs the id of at least one section"
+        if foreign := [s for s in e["sections"] if s not in own]:
+            return f"error: {e['name']!r}: sections {foreign} are not sections of this paper"
+    return None
