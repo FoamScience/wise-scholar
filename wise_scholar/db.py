@@ -715,6 +715,8 @@ MIGRATIONS = [
     ALTER TABLE courses ADD COLUMN practice INTEGER NOT NULL DEFAULT 1;
     ALTER TABLE concepts ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0;
     """,
+    # kind: what the course is built from, a topic the learner names or the learner's research papers on one theme
+    "ALTER TABLE courses ADD COLUMN kind TEXT NOT NULL DEFAULT 'topic' CHECK (kind IN ('topic', 'research'));",
 ]
 
 DB_PATH.parent.mkdir(exist_ok=True)
@@ -796,7 +798,7 @@ def _free_slug(topic: str) -> str:
     return slug
 
 
-def create_course(topic: str, profile_id: int) -> dict:
+def create_course(topic: str, profile_id: int, kind: str = "topic") -> dict:
     # IMMEDIATE, as wherever a free slug is taken: no other write lands between the read and the insert.
     conn.execute("BEGIN IMMEDIATE")
     try:
@@ -804,7 +806,7 @@ def create_course(topic: str, profile_id: int) -> dict:
         # A course keeps the mode its profile had when it was made.
         mode = (profile(profile_id) or {}).get("mode", "learner")
         course_id = conn.execute(
-            "INSERT INTO courses (topic, slug, profile_id, started, mode) VALUES (?, ?, ?, 0, ?)", (topic, slug, profile_id, mode)
+            "INSERT INTO courses (topic, slug, profile_id, started, mode, kind) VALUES (?, ?, ?, 0, ?, ?)", (topic, slug, profile_id, mode, kind)
         ).lastrowid
         create_lesson(course_id, "Interview", "interview")
         conn.execute("COMMIT")
@@ -1008,10 +1010,11 @@ def copy_course(course_id: int, topic: str) -> dict:
             raise ValueError("no such course")
         slug = _free_slug(topic)
         new_id = conn.execute(
-            "INSERT INTO courses (topic, slug, profile_id, mechanism, level, lang, ranking, details, hours, started, mode, placement, prerequisites, cover, cover_alt, practice) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO courses (topic, slug, profile_id, mechanism, level, lang, ranking, details, hours, started, mode, placement, prerequisites, cover, cover_alt, practice, kind) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (topic, slug, old["profile_id"], old["mechanism"], old["level"], old["lang"], json.dumps(old["ranking"]) if old["ranking"] else None,
-             old["details"], old["hours"], old["started"], old["mode"], old["placement"], old["prerequisites"], old["cover"], old["cover_alt"], old["practice"]),
+             old["details"], old["hours"], old["started"], old["mode"], old["placement"], old["prerequisites"], old["cover"], old["cover_alt"], old["practice"],
+             old["kind"]),
         ).lastrowid
         conn.execute(
             "INSERT INTO placement_areas (course_id, position, title, holds, lacks) "
@@ -1490,7 +1493,7 @@ def _rehome_capstones(course_id: int) -> list[str]:
 
 def lesson(lesson_id: int) -> dict | None:
     return row(
-        "SELECT l.*, c.topic, c.slug, c.mechanism, c.level, c.lang, c.profile_id, c.details, c.hours, c.started, c.mode, c.pace, c.practice, c.sitting, p.name AS profile, p.locale, k.title AS concept, k.module, k.unwritten "
+        "SELECT l.*, c.topic, c.slug, c.mechanism, c.level, c.lang, c.profile_id, c.details, c.hours, c.started, c.mode, c.pace, c.practice, c.sitting, c.kind AS course_kind, p.name AS profile, p.locale, k.title AS concept, k.module, k.unwritten "
         "FROM lessons l JOIN courses c ON c.id = l.course_id JOIN profiles p ON p.id = c.profile_id "
         "LEFT JOIN concepts k ON k.id = l.concept_id "
         "WHERE l.id = ?",

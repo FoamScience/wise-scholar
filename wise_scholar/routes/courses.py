@@ -18,11 +18,10 @@ from urllib.parse import unquote
 from .. import app as core
 from .. import db, egress, handwork, hub, models, resources, sandbox, search, sources, vault
 from ..tools import course_plan as plan_tools, practice as practice_tools
-from ..app import Decision, SITTING_GAP, SOURCES_PER_COURSE, _areas_line, _course, _due, _lesson, _lesson_view, _map_outline, _playbook_line, _profile, _queue_claims, _turns, _untrusted, _warmed, app, log
+from ..app import SOURCE_LIMITS, Decision, SITTING_GAP, _areas_line, _course, _due, _lesson, _lesson_view, _map_outline, _playbook_line, _profile, _queue_claims, _turns, _untrusted, _warmed, app, log
 
 
 SOURCE_LIMIT = 50 * 1024 * 1024
-COURSE_SOURCE_BYTES = 200 * 1024 * 1024
 _jobs: set[asyncio.Task] = set()
 # placement questions for a course of an hour and for the longest; a course with no teaching time set gets the untimed count
 PLACEMENT_QUESTIONS = (4, 20)
@@ -32,6 +31,7 @@ PLACEMENT_UNTIMED = 8
 class NewCourse(BaseModel):
     topic: str
     profile_id: int
+    kind: Literal["topic", "research"] = "topic"
 
 
 class SourceUrl(BaseModel):
@@ -82,7 +82,7 @@ def _require_learner(course: dict) -> None:
 @app.get("/api/courses")
 def list_courses(profile: int) -> list[dict]:
     return db.rows(
-        "SELECT c.id, c.topic, c.slug, c.mechanism, c.level, c.archived, c.mode, c.cover IS NOT NULL AS cover, c.cover_alt, r.finished "
+        "SELECT c.id, c.topic, c.slug, c.mechanism, c.level, c.archived, c.mode, c.kind, c.cover IS NOT NULL AS cover, c.cover_alt, r.finished "
         "FROM courses c LEFT JOIN recaps r ON r.course_id = c.id WHERE c.profile_id = ? ORDER BY c.id DESC",
         profile,
     )
@@ -286,7 +286,10 @@ async def create_course(body: NewCourse) -> dict:
     topic = body.topic.strip()
     if not topic:
         raise HTTPException(422, "topic is empty")
-    return db.create_course(topic, _profile(body.profile_id)["id"])
+    profile = _profile(body.profile_id)
+    if body.kind == "research" and profile["mode"] != "learner":
+        raise HTTPException(422, "a course from research papers is made in learner mode")
+    return db.create_course(topic, profile["id"], body.kind)
 
 
 @app.post("/api/courses/{course_id}/start", status_code=202)
@@ -536,13 +539,26 @@ def list_sources(course_id: int) -> list[dict]:
     return db.sources(course_id)
 
 
+def room_full(files: int, total: int) -> tuple[str, str]:
+    """What a course says when it holds no more files, and when it holds no more bytes."""
+    return f"a course holds at most {files} files", f"a course holds at most {total // (1024 * 1024)} MB of files"
+
+
+def _check_room(course_id: int, size: int = 0) -> None:
+    """Room for one more file of size bytes, within the limits of the course's kind."""
+    files, total = SOURCE_LIMITS[db.course(course_id)["kind"]]
+    held = db.sources(course_id)
+    too_many, too_large = room_full(files, total)
+    if len(held) >= files:
+        raise HTTPException(409, too_many)
+    if sum(s["size"] for s in held) + size > total:
+        raise HTTPException(413, too_large)
+
+
 def _store_source(course_id: int, name: str, data: bytes) -> dict:
-    if len(db.sources(course_id)) >= SOURCES_PER_COURSE:
-        raise HTTPException(409, f"a course holds at most {SOURCES_PER_COURSE} files")
     if len(data) > SOURCE_LIMIT:
         raise HTTPException(413, "files are limited to 50 MB")
-    if sum(s["size"] for s in db.sources(course_id)) + len(data) > COURSE_SOURCE_BYTES:
-        raise HTTPException(413, "a course holds at most 200 MB of files")
+    _check_room(course_id, len(data))
     source = db.add_source(course_id, name, len(data))
     path = core.SOURCES / str(course_id) / f"{source['id']}-{name}"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -645,8 +661,7 @@ async def fetch_material(url: str) -> tuple[str, bytes]:
 @app.post("/api/courses/{course_id}/sources/url")
 async def fetch_source(course_id: int, body: SourceUrl) -> dict:
     _course(course_id)
-    if len(db.sources(course_id)) >= SOURCES_PER_COURSE:
-        raise HTTPException(409, f"a course holds at most {SOURCES_PER_COURSE} files")
+    _check_room(course_id)
     try:
         name, data = await asyncio.wait_for(fetch_material(body.url.strip()), FETCH_DEADLINE)
     except httpx.HTTPError as e:

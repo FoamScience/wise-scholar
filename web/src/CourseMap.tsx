@@ -57,9 +57,11 @@ export function SideMenu(props: {
         <a className={MENU_LINK} href={`/api/courses/${course.id}/obsidian.zip`} download>
           {t('book.obsidian')}
         </a>
-        <a className={MENU_LINK} href={`#/course/${course.id}/publish`}>
-          {t('publish.link')}
-        </a>
+        {course.kind !== 'research' && (
+          <a className={MENU_LINK} href={`#/course/${course.id}/publish`}>
+            {t('publish.link')}
+          </a>
+        )}
         {course.mode === 'learner' && (
           <a className={MENU_LINK} href={`#/graph?course=${course.id}`}>
             {t('graph.courseLink')}

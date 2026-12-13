@@ -186,7 +186,7 @@ def test_a_course_holds_a_bounded_amount_of_files(monkeypatch):
     who = db.conn.execute("INSERT INTO profiles (name) VALUES ('Bytes')").lastrowid
     try:
         course = db.create_course("Big", who)["id"]
-        monkeypatch.setattr(courses_routes, "COURSE_SOURCE_BYTES", 10)
+        monkeypatch.setitem(application.SOURCE_LIMITS, "topic", (20, 10))
         monkeypatch.setattr(application, "SOURCES", application.SOURCES.parent / "sources-test")
 
         async def nothing(*args):
@@ -196,7 +196,7 @@ def test_a_course_holds_a_bounded_amount_of_files(monkeypatch):
 
         async def store():
             courses_routes._store_source(course, "a.txt", b"12345678")
-            with pytest.raises(HTTPException, match="200 MB"):
+            with pytest.raises(HTTPException, match="MB of files"):
                 courses_routes._store_source(course, "b.txt", b"12345")
 
         asyncio.run(store())
