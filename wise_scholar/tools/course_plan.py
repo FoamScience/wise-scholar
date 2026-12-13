@@ -1,3 +1,5 @@
+import bisect
+import graphlib
 import re
 import unicodedata
 from collections import Counter
@@ -106,6 +108,42 @@ def _over_budget(course: dict, modules: list[Module], hours: int | None = None, 
         f"{f'with a practice unit after every {db.PRACTICE_EVERY}, ' if course['practice'] else ''}the course's {hours or course['hours']} hours fit {budget}. "
         "Merge or cut units, or mark known ones; when the learner asked for more than fits, set hours to what the map needs."
     )
+
+
+def uncovered_papers(merge: dict, units: list[str]) -> list[int]:
+    """The merged papers that are the case of none of these units, the capstone among them by its title."""
+    cases = {c["name"]: c["cases"] for c in merge["concepts"]} | {merge["capstone"]["title"]: merge["capstone"]["cases"]}
+    return sorted(set(merge["papers"]).difference(*(cases.get(u, ()) for u in units)))
+
+
+def paper_units(merge: dict) -> list[str]:
+    """Units that make every merged paper the case of one, prerequisites first, then the capstone: besides the capstone's
+    cases, each time the concept that is the case of the most papers still uncovered, then every concept those need,
+    in turn. A greedy cover, so about the fewest, not surely so. ValueError when a paper is the case of nothing."""
+    cases = {c["name"]: set(c["cases"]) for c in merge["concepts"]}
+    left, chosen = set(merge["papers"]) - set(merge["capstone"]["cases"]), []
+    while left:
+        best = max(cases, key=lambda name: len(cases[name] & left))
+        if not cases[best] & left:
+            raise ValueError(f"papers {sorted(left)} are the case of no concept and not of the capstone")
+        chosen.append(best)
+        left -= cases[best]
+    needs = {c["name"]: c["needs"] for c in merge["concepts"]}
+    closure, todo = set(), list(chosen)
+    while todo:
+        if (name := todo.pop()) not in closure:
+            closure.add(name)
+            todo += needs[name]
+    order = graphlib.TopologicalSorter({name: [n for n in needs[name] if n in closure] for name in closure}).static_order()
+    return [*order, merge["capstone"]["title"]]
+
+
+def papers_budget(course: dict, merge: dict) -> dict:
+    """About how many units give every paper a case, with what those units need first, the fewest hours that hold them
+    for this learner, and whether the course's hours are short of that."""
+    units = paper_units(merge)
+    hours = bisect.bisect_left(range(1, 5001), len(units), key=lambda h: map_budget(course, h)) + 1
+    return {"units": len(units), "hours": hours, "short": _over_budget(course, [Module(title="papers", concepts=units)]) is not None}
 
 
 def save_pace(course_id: int, pace: str) -> None:

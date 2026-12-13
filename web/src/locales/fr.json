@@ -766,7 +766,21 @@
         "unrecorded": "la lecture n'a rien retenu"
       },
       "done": "Tous les articles sont lus.",
-      "settled": "Les leçons ont commencé : les articles sont fixés."
+      "settled": "Les leçons ont commencé : les articles sont fixés.",
+      "merge": {
+        "then": "puis une fusion de leurs notions, environ {{tokens}} jetons",
+        "estimate": "Une fusion des notions des articles, environ {{tokens}} jetons",
+        "run": "Fusionner les notions",
+        "running": "Fusion des notions des articles…",
+        "failed": "La dernière fusion des notions a échoué.",
+        "done_one": "Tous les articles sont lus et fusionnés en {{count}} notion.",
+        "done_many": "Tous les articles sont lus et fusionnés en {{count}} notions.",
+        "done_other": "Tous les articles sont lus et fusionnés en {{count}} notions.",
+        "budget_one": "Pour que chaque article serve de cas à une unité, le cours demande environ {{count}} unité avec ce sur quoi elle s'appuie, soit quelque {{hours}} heures.",
+        "budget_many": "Pour que chaque article serve de cas à une unité, le cours demande environ {{count}} unités avec ce sur quoi elles s'appuient, soit quelque {{hours}} heures.",
+        "budget_other": "Pour que chaque article serve de cas à une unité, le cours demande environ {{count}} unités avec ce sur quoi elles s'appuient, soit quelque {{hours}} heures.",
+        "short": "Les heures du cours ne suffisent pas pour une unité par article : portez-les à environ {{hours}}, ou retirez des articles."
+      }
     },
     "scope": {
       "label": "Avant l'entretien (facultatif)",
@@ -936,7 +950,8 @@
         "contribute": "Recherche de contributions",
         "gist": "Tableau de synthèse",
         "redraw": "Image redessinée",
-        "papers": "Lecture des articles"
+        "papers": "Lecture des articles",
+        "merge": "Fusion des notions"
       }
     },
     "settings": {

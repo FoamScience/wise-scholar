@@ -749,6 +749,18 @@ MIGRATIONS = [
         cut INTEGER NOT NULL
     );
     """,
+    # A research course's papers merged into one set of concepts, the same concept from several papers once, with
+    # prerequisite edges and a capstone; papers: the ids of the papers merged, as JSON. ok: how the last merge ended.
+    """
+    CREATE TABLE paper_merges (
+        course_id INTEGER PRIMARY KEY REFERENCES courses(id) ON DELETE CASCADE,
+        papers TEXT NOT NULL,
+        ok INTEGER NOT NULL,
+        concepts TEXT NOT NULL DEFAULT '[]',
+        capstone TEXT,
+        created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    """,
 ]
 
 DB_PATH.parent.mkdir(exist_ok=True)
@@ -2139,6 +2151,32 @@ def paper_concepts(course_id: int) -> list[dict]:
         {**c, "sections": json.loads(c["sections"])}
         for c in rows("SELECT id, source_id, name, role, gist, sections FROM paper_concepts WHERE course_id = ? ORDER BY id", course_id)
     ]
+
+
+def record_merge(course_id: int, papers: list[int], concepts: list[dict], capstone: dict) -> None:
+    conn.execute(
+        "INSERT INTO paper_merges (course_id, papers, ok, concepts, capstone) VALUES (?, ?, 1, ?, ?) ON CONFLICT (course_id) DO UPDATE "
+        "SET papers = excluded.papers, ok = 1, concepts = excluded.concepts, capstone = excluded.capstone, created = CURRENT_TIMESTAMP",
+        (course_id, json.dumps(papers), json.dumps(concepts), json.dumps(capstone)),
+    )
+
+
+def merge_failed(course_id: int, papers: list[int]) -> None:
+    """A merge of these papers that recorded nothing: what an earlier merge recorded goes with it."""
+    conn.execute(
+        "INSERT INTO paper_merges (course_id, papers, ok) VALUES (?, ?, 0) ON CONFLICT (course_id) DO UPDATE "
+        "SET papers = excluded.papers, ok = 0, concepts = '[]', capstone = NULL, created = CURRENT_TIMESTAMP",
+        (course_id, json.dumps(papers)),
+    )
+
+
+def paper_merge(course_id: int) -> dict | None:
+    """The course's last merge of its papers: the papers it was of, how it ended and, when it ended well, the concepts
+    and capstone it recorded."""
+    merge = row("SELECT papers, ok, concepts, capstone FROM paper_merges WHERE course_id = ?", course_id)
+    if merge:
+        merge.update(papers=json.loads(merge["papers"]), ok=bool(merge["ok"]), concepts=json.loads(merge["concepts"]), capstone=json.loads(merge["capstone"] or "null"))
+    return merge
 
 
 def papers(course_id: int) -> list[dict]:

@@ -1,3 +1,6 @@
+import graphlib
+import re
+import unicodedata
 from collections import Counter
 from typing import Literal
 
@@ -5,6 +8,7 @@ from mcp.server.mcpserver.utilities.types import Image
 from pydantic import BaseModel
 
 from .. import db, handwork, quiz, redraw, wiseboard
+from . import course_plan
 from ..tutor import _searched, _shuffled, mcp
 
 
@@ -446,4 +450,163 @@ def _paper_error(entries: list[dict], source_id: int) -> str | None:
             return f"error: {e['name']!r} needs the id of at least one section"
         if foreign := [s for s in e["sections"] if s not in own]:
             return f"error: {e['name']!r}: sections {foreign} are not sections of this paper"
+    return None
+
+
+CAPSTONE_BRIEF_CHARS = 1200
+# A merge of up to 30 papers of up to 40 concepts each still fits these.
+MERGED_CONCEPTS = 400
+MERGED_MEMBERS = 60
+MERGED_NEEDS = 12
+merge_jobs: dict[int, dict] = {}  # course id -> {"papers", "done"}, the papers its running merge turn merges
+
+
+class MergedConcept(BaseModel):
+    name: str
+    gist: str
+    merges: list[int] = []
+    needs: list[str] = []
+    cases: list[int] = []
+
+
+class Capstone(BaseModel):
+    title: str
+    brief: str
+    cases: list[int] = []
+
+
+@mcp.tool()
+async def record_merge(course_id: int, concepts: list[MergedConcept], capstone: Capstone) -> str:
+    """Record the papers' concepts merged into one set, with what each builds on and a capstone, all in one call;
+    calling again replaces it.
+
+    concepts: one per concept of the field, however many papers name it and however each names it, at most 400. name:
+    as a textbook index would list it, under 120 characters; two names that differ only in case, hyphens, underscores
+    or spacing are one concept. gist: one sentence under 300 characters. merges: the ids of the [concept] lines that
+    are this concept, at most 60; every [concept] id goes into exactly one merged concept; empty for background the
+    papers assume without naming it. needs: the names of at most 12 other merged concepts it builds on directly (not
+    what those build on in turn); no circle. cases: the ids of the papers that are a case of this concept, each one
+    of the papers whose [concept] lines it merges.
+    capstone: the closing project comparing the papers, their results and the gaps they leave open. title under 120
+    characters, not a concept's name; brief under 1200 characters; cases: the ids of the papers it is the case of.
+    Every paper is the case of at least one concept besides any capstone case.
+    """
+    job = merge_jobs.get(course_id)
+    if job is None:
+        return "error: no merge of this course's papers is running"
+    entries = [_merged_entry(c) for c in concepts]
+    extracted = {c["id"]: c for c in db.paper_concepts(course_id) if c["source_id"] in job["papers"]}
+    final = {"title": " ".join(capstone.title.split()), "brief": capstone.brief.strip(), "cases": sorted(set(capstone.cases))}
+    if problem := _merge_error(entries, extracted, final, job["papers"]):
+        return problem
+    db.record_merge(course_id, job["papers"], _merged(entries, extracted), final)
+    job["done"] = True
+    return f"merged {len(extracted)} extracted concepts into {len(entries)}; end the turn"
+
+
+def _concept_key(name: str) -> str:
+    """A concept's name with case, Unicode compatibility forms, hyphens, underscores and spacing set aside; symbols,
+    combining marks and plurals stay, in any language: the merge turn resolves plural and other variants."""
+    return re.sub(r"[\s_\-\u2010\u2011]+", " ", unicodedata.normalize("NFKC", name).casefold()).strip()
+
+
+def _merged_entry(c: MergedConcept) -> dict:
+    return {
+        "name": " ".join(c.name.split()), "gist": " ".join(c.gist.split()), "merges": sorted(set(c.merges)),
+        "needs": _unique_needs(c.needs), "cases": sorted(set(c.cases)),
+    }
+
+
+def _unique_needs(needs: list[str]) -> list[str]:
+    """Each need once, by its key, as first given."""
+    kept: dict[str, str] = {}
+    for need in needs:
+        kept.setdefault(_concept_key(need), " ".join(need.split()))
+    return list(kept.values())
+
+
+def _merged(entries: list[dict], extracted: dict[int, dict]) -> list[dict]:
+    """The concepts as stored: needs by the names they were given, and a paper concept wherever a paper contributes it."""
+    named = {_concept_key(e["name"]): e["name"] for e in entries}
+    merged = []
+    for e in entries:
+        members = [extracted[i] for i in e["merges"]]
+        merged.append({
+            "name": e["name"], "role": "paper" if any(m["role"] == "contribution" for m in members) else "background",
+            "gist": e["gist"], "papers": sorted({m["source_id"] for m in members}), "cases": e["cases"], "merges": e["merges"],
+            "needs": [named[_concept_key(n)] for n in e["needs"]],
+        })
+    return merged
+
+
+def _merge_error(entries: list[dict], extracted: dict[int, dict], capstone: dict, papers: list[int]) -> str | None:
+    return (
+        _merged_shape_error(entries) or _merged_names_error(entries) or _merged_members_error(entries, extracted)
+        or _merged_needs_error(entries) or _capstone_error(capstone, entries)
+        or _cases_error(entries, extracted, capstone, papers)
+    )
+
+
+def _merged_shape_error(entries: list[dict]) -> str | None:
+    if not 1 <= len(entries) <= MERGED_CONCEPTS:
+        return f"error: give 1 to {MERGED_CONCEPTS} merged concepts"
+    for e in entries:
+        if not e["name"] or len(e["name"]) > PAPER_NAME_CHARS or not e["gist"] or len(e["gist"]) > PAPER_GIST_CHARS:
+            return f"error: {e['name']!r} needs a name under {PAPER_NAME_CHARS} characters and a gist under {PAPER_GIST_CHARS}"
+        if len(e["merges"]) > MERGED_MEMBERS:
+            return f"error: {e['name']!r} merges at most {MERGED_MEMBERS} extracted concepts"
+        if len(e["needs"]) > MERGED_NEEDS:
+            return f"error: {e['name']!r} needs at most {MERGED_NEEDS} other concepts directly"
+    return None
+
+
+def _merged_names_error(entries: list[dict]) -> str | None:
+    seen: dict[str, str] = {}
+    for e in entries:
+        if (first := seen.setdefault(_concept_key(e["name"]), e["name"])) != e["name"]:
+            return f"error: {first!r} and {e['name']!r} name one concept; merge them into one"
+    return None
+
+
+def _merged_members_error(entries: list[dict], extracted: dict[int, dict]) -> str | None:
+    given = Counter(i for e in entries for i in e["merges"])
+    if stray := sorted(set(given) - set(extracted)):
+        return f"error: {stray} are not concepts extracted from this course's papers"
+    if missing := sorted(set(extracted) - set(given)):
+        return f"error: extracted concepts {missing} are in no merged concept; every one goes into exactly one"
+    if twice := sorted(i for i, n in given.items() if n > 1):
+        return f"error: extracted concepts {twice} are in more than one merged concept"
+    return None
+
+
+def _merged_needs_error(entries: list[dict]) -> str | None:
+    named = {_concept_key(e["name"]): e["name"] for e in entries}
+    for e in entries:
+        if unknown := [n for n in e["needs"] if _concept_key(n) not in named]:
+            return f"error: {e['name']!r} needs {unknown}, which are not merged concepts"
+    try:
+        graphlib.TopologicalSorter({e["name"]: [named[_concept_key(n)] for n in e["needs"]] for e in entries}).prepare()
+    except graphlib.CycleError as cycle:
+        return f"error: prerequisites go in a circle: {' -> '.join(cycle.args[1])}"
+    return None
+
+
+def _capstone_error(capstone: dict, entries: list[dict]) -> str | None:
+    if not capstone["title"] or len(capstone["title"]) > PAPER_NAME_CHARS or not capstone["brief"] or len(capstone["brief"]) > CAPSTONE_BRIEF_CHARS:
+        return f"error: the capstone needs a title under {PAPER_NAME_CHARS} characters and a brief under {CAPSTONE_BRIEF_CHARS}"
+    if _concept_key(capstone["title"]) in {_concept_key(e["name"]) for e in entries}:
+        return "error: the capstone needs a title of its own, not a concept's"
+    return None
+
+
+def _cases_error(entries: list[dict], extracted: dict[int, dict], capstone: dict, papers: list[int]) -> str | None:
+    """A paper is the case of a concept it names, and may be the capstone's too; every paper is the case of a concept."""
+    for e in entries:
+        if foreign := sorted(set(e["cases"]) - {extracted[i]["source_id"] for i in e["merges"]}):
+            return f"error: {e['name']!r}: papers {foreign} name none of the concepts it merges, so they cannot be its cases"
+    if foreign := sorted(set(capstone["cases"]) - set(papers)):
+        return f"error: the capstone's cases {foreign} are not papers of this merge"
+    merge = {"papers": papers, "concepts": entries, "capstone": capstone}
+    if uncovered := course_plan.uncovered_papers(merge, [e["name"] for e in entries]):
+        return f"error: papers {uncovered} are the case of no concept; make every paper the case of at least one concept, the capstone aside"
     return None
