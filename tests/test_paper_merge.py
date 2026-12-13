@@ -275,19 +275,21 @@ def test_units_for_every_paper_take_what_they_need_first_and_the_capstone_last()
     assert set(units[:-1]) == {"Wenzel state", "Roughness factor", "Ridge pinning"} and units[-1] == CAPSTONE["title"]
     assert units.index("Wenzel state") < units.index("Roughness factor")
 
-    by_capstone = {**merge, "capstone": {**CAPSTONE, "cases": [3]}}
-    assert course_plan.uncovered_papers(by_capstone, ["Roughness factor", CAPSTONE["title"]]) == []
-    assert course_plan.paper_units(by_capstone) == ["Wenzel state", "Roughness factor", CAPSTONE["title"]]
+    # The capstone compares every paper, which leaves each one still to be the case of a concept unit.
+    by_capstone = {**merge, "capstone": {**CAPSTONE, "cases": [1, 2, 3]}}
+    assert course_plan.uncovered_papers(by_capstone, ["Roughness factor", CAPSTONE["title"]]) == [3]
+    assert course_plan.paper_units(by_capstone) == units
     with pytest.raises(ValueError, match=r"papers \[4\] are the case of no concept"):
         course_plan.paper_units({**merge, "papers": [1, 2, 3, 4]})
 
 
 def test_hours_too_few_for_a_unit_per_paper_ask_the_learner_to_raise_them_or_drop_papers(wetting, merger):
     course, one, two = wetting
-    merger.merge = lambda c: {"concepts": merged_concepts(c, one, two), "capstone": CAPSTONE}
+    merger.merge = lambda c: {"concepts": merged_concepts(c, one, two), "capstone": {**CAPSTONE, "cases": [one, two]}}
     asyncio.run(_merge(course))
-    # Pinning model and Film rupture model, the Contact angle and Free-surface flow they need, and the capstone: at
-    # twice a 30-minute sitting each, with a practice unit after every third, 5 units take 6 hours.
+    # The capstone compares both papers, which still need a unit each: Pinning model and Film rupture model, the Contact
+    # angle and Free-surface flow they need, and the capstone: at twice a 30-minute sitting each, with a practice unit
+    # after every third, 5 units take 6 hours.
     db.conn.execute("UPDATE courses SET sitting = 30, practice = 1, hours = NULL WHERE id = ?", (course,))
     assert paper_routes.list_papers(course)["merge"]["budget"] == {"units": 5, "hours": 6, "short": False}
 

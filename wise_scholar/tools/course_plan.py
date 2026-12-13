@@ -112,21 +112,21 @@ def _over_budget(course: dict, modules: list[Module], hours: int | None = None, 
 
 
 def uncovered_papers(merge: dict, units: list[str]) -> list[int]:
-    """The merged papers that are the case of none of these units, the capstone among them by its title."""
-    cases = {c["name"]: c["cases"] for c in merge["concepts"]} | {merge["capstone"]["title"]: merge["capstone"]["cases"]}
+    """The merged papers that are the case of none of these units; the capstone's cases come on top, so it covers none."""
+    cases = {c["name"]: c["cases"] for c in merge["concepts"]}
     return sorted(set(merge["papers"]).difference(*(cases.get(u, ()) for u in units)))
 
 
 def paper_units(merge: dict) -> list[str]:
-    """Units that make every merged paper the case of one, prerequisites first, then the capstone: besides the capstone's
-    cases, each time the concept that is the case of the most papers still uncovered, then every concept those need,
-    in turn. A greedy cover, so about the fewest, not surely so. ValueError when a paper is the case of nothing."""
+    """Units that make every merged paper the case of one besides the capstone, prerequisites first, then the capstone:
+    each time the concept that is the case of the most papers still uncovered, then every concept those need, in turn.
+    A greedy cover, so about the fewest, not surely so. ValueError when a paper is the case of no concept."""
     cases = {c["name"]: set(c["cases"]) for c in merge["concepts"]}
-    left, chosen = set(merge["papers"]) - set(merge["capstone"]["cases"]), []
+    left, chosen = set(merge["papers"]), []
     while left:
         best = max(cases, key=lambda name: len(cases[name] & left))
         if not cases[best] & left:
-            raise ValueError(f"papers {sorted(left)} are the case of no concept and not of the capstone")
+            raise ValueError(f"papers {sorted(left)} are the case of no concept")
         chosen.append(best)
         left -= cases[best]
     needs = {c["name"]: c["needs"] for c in merge["concepts"]}
@@ -255,7 +255,7 @@ def _merge_needs(merge: dict, titles: list[str]) -> dict[str, list[str]]:
 
 def _units_problem(course_id: int, merge: dict, titles: list[str]) -> str | None:
     """Why a map's units are not the merge of the papers: each a merged concept by its name, every paper the case of
-    one, the capstone last."""
+    one besides the capstone, whose cases cover none, the capstone last."""
     capstone = merge["capstone"]["title"]
     if stray := [t for t in titles if t not in {c["name"] for c in merge["concepts"]} | {capstone}]:
         return f"error: units {stray} are not concepts merged from the learner's papers; give each unit the exact name of a merged concept in [known], and the capstone"
@@ -263,7 +263,7 @@ def _units_problem(course_id: int, merge: dict, titles: list[str]) -> str | None
         return f"error: the map ends with the capstone unit {capstone!r}"
     if uncovered := uncovered_papers(merge, titles):
         named = {p["id"]: p["name"] for p in db.papers(course_id)}
-        return f"error: papers {[named[i] for i in uncovered]} are the case of no unit; add a unit that teaches what each adds"
+        return f"error: papers {[named[i] for i in uncovered]} are the case of no unit besides the capstone; add a unit that teaches what each adds"
     return None
 
 

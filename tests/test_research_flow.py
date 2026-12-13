@@ -57,7 +57,7 @@ def merge(course_id: int) -> tuple[int, int]:
     ]
     side_tools.merge_jobs[course_id] = {"papers": [one, two], "done": False}
     try:
-        recorded = asyncio.run(side_tools.record_merge(course_id, [side_tools.MergedConcept(**c) for c in concepts], side_tools.Capstone(**CAPSTONE)))
+        recorded = asyncio.run(side_tools.record_merge(course_id, [side_tools.MergedConcept(**c) for c in concepts], side_tools.Capstone(**CAPSTONE, cases=[one, two])))
     finally:
         side_tools.merge_jobs.pop(course_id, None)
     assert recorded.startswith("merged 5 extracted concepts into 4")
@@ -85,7 +85,7 @@ def test_the_interview_of_a_research_course_waits_for_the_merge_then_sees_its_co
     assert "[known] (this course) The learner's papers merged into one concept map" in known
     assert "background: Free-surface flow; Contact angle (needs Free-surface flow)" in known
     assert "Pinning model (case of a.pdf; needs Contact angle)" in known and "Film rupture model (case of b.pdf; needs Free-surface flow)" in known
-    assert "capstone: Pinning against rupture: Compare how the two models treat the contact line, [event] and what each leaves open." in known
+    assert "capstone: Pinning against rupture (case of a.pdf, b.pdf): Compare how the two models treat the contact line, [event] and what each leaves open." in known
 
     unit = db.create_lesson(course, "Pinning model", "lesson")
     assert "merged into one concept map" not in "\n".join(app._known_lines(db.lesson(unit)))
@@ -103,7 +103,7 @@ def test_a_research_map_is_built_from_the_merged_concepts_with_every_paper_a_cas
     no_capstone = mapped(course, [{"title": "Models", "concepts": ["Pinning model", "Film rupture model"]}])
     assert no_capstone == f"error: the map ends with the capstone unit {CAPSTONE['title']!r}"
     uncovered = mapped(course, [{"title": "Models", "concepts": ["Free-surface flow", "Pinning model", CAPSTONE["title"]]}])
-    assert uncovered == "error: papers ['b.pdf'] are the case of no unit; add a unit that teaches what each adds"
+    assert uncovered == "error: papers ['b.pdf'] are the case of no unit besides the capstone; add a unit that teaches what each adds"
     backwards = mapped(course, [{"title": "Models", "concepts": ["Pinning model", "Free-surface flow", "Film rupture model", CAPSTONE["title"]]}])
     assert backwards.startswith("error: a unit needs only units before it in the map")
 
@@ -158,7 +158,7 @@ def remerge(monkeypatch, renamed: dict[str, str], needs: dict[str, list[str]] = 
             if name in groups:
                 groups[name]["needs"] = [n for n in (renamed.get(w, w) for w in wanted) if n != name and n in groups]
         concepts = [side_tools.MergedConcept(**g) for g in groups.values()]
-        return (await side_tools.record_merge(course_id, concepts, side_tools.Capstone(**CAPSTONE))).startswith("merged")
+        return (await side_tools.record_merge(course_id, concepts, side_tools.Capstone(**CAPSTONE, cases=sorted({c["source_id"] for c in db.paper_concepts(course_id)})))).startswith("merged")
 
     monkeypatch.setattr(app, "_background_turn", background_turn)
 
@@ -191,6 +191,33 @@ def test_a_new_merge_carries_the_map_over_in_code_with_known_units_kept_through_
     assert units[-1]["needs"] == [by["Pinning model"], by["Film rupture model"], by["Ridge pinning"]]
     assert course_plan.uncovered_papers(db.paper_merge(course), list(by)) == []
     assert three in db.paper_merge(course)["papers"]
+
+
+def capstone_only_map(course_id: int) -> None:
+    """A map the server took before the capstone's cases stopped covering papers: b.pdf only the capstone's case."""
+    merge(course_id)
+    db.set_concepts(course_id, [{"title": "All", "concepts": ["Free-surface flow", "Pinning model", CAPSTONE["title"]], "known": ["Free-surface flow"]}])
+    read_paper(course_id, "c.pdf", [("Ridge pinning", "contribution")])
+
+
+def test_a_new_merge_gives_a_unit_to_each_paper_an_old_map_left_to_the_capstone(course, turns, monkeypatch):
+    capstone_only_map(course)
+    remerge(monkeypatch, {})
+    asyncio.run(paper_routes._merge(course))
+    assert turns == []
+    assert titles_known(course) == [("Free-surface flow", True), ("Pinning model", False), ("Film rupture model", False), ("Ridge pinning", False), (CAPSTONE["title"], False)]
+
+
+def test_a_new_merge_whose_unit_per_paper_outgrows_the_hours_asks_the_interview_to_revise_the_map(course, turns, monkeypatch):
+    capstone_only_map(course)
+    # At twice a 30-minute sitting, 2 hours fit 2 units; the map studied 2 and needs 4 once both papers get theirs.
+    db.conn.execute("UPDATE courses SET sitting = 30, practice = 0, hours = 2 WHERE id = ?", (course,))
+    remerge(monkeypatch, {})
+    asyncio.run(paper_routes._merge(course))
+    assert titles_known(course) == [("Free-surface flow", True), ("Pinning model", False), (CAPSTONE["title"], False)]
+    [(lesson, line)] = turns
+    assert line.startswith("[event] The learner's papers changed and were merged again")
+    assert "the map has 4 units to study" in line and "the course's 2 hours fit 2" in line
 
 
 def test_papers_lock_at_the_first_lesson_and_a_merge_after_it_changes_nothing(course, turns, monkeypatch):
