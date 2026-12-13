@@ -62,6 +62,12 @@ def _open(course_id: int) -> bool:
     return not db.row("SELECT 1 FROM lessons WHERE course_id = ? AND phase NOT IN ('interview', 'placement')", course_id)
 
 
+def require_open(course: dict) -> None:
+    """A research course's papers are added and removed only until its first lesson."""
+    if course["kind"] == "research" and not _open(course["id"]):
+        raise HTTPException(409, "papers change only until the first lesson")
+
+
 def _status(paper: dict, current: int | None) -> str:
     if paper["status"] == "processing":
         return "processing"
@@ -274,7 +280,8 @@ def _merge_prompt(course: dict, locale: str, papers: list[dict]) -> str:
 async def _merge(course_id: int) -> None:
     """One turn merges what every paper's reading recorded, once all are read and no merge is of them yet."""
     papers = [{**p, "status": _status(p, None)} for p in db.papers(course_id)]
-    if _merge_status(course_id, papers, db.paper_merge(course_id)) not in ("due", "failed"):
+    before = db.paper_merge(course_id)
+    if not _open(course_id) or _merge_status(course_id, papers, before) not in ("due", "failed"):
         return
     ids = [p["id"] for p in papers]
     lesson = _interview(course_id)
@@ -290,6 +297,33 @@ async def _merge(course_id: int) -> None:
         side_tools.merge_jobs.pop(course_id, None)
     if not job["done"]:
         db.merge_failed(course_id, ids)
+    elif db.concepts(course_id) and _open(course_id):
+        await _remap(course_id, before["concepts"] if before else [])
+
+
+REMAP = (
+    "[event] The learner's papers changed and were merged again; [known] holds the new merge. The server could not carry "
+    "the map over by itself: {problem}. Call revise_course_map once so the map follows the new merge: a unit whose "
+    "concept the merge renamed goes in renamed with its new name, so it keeps its place and stays known; drop the units "
+    "whose concepts are gone, give every paper that is no unit's case a unit, and end with the capstone. Units the "
+    "learner already has, to keep in known: {known}. Then tell the learner in one chat sentence how the map changed."
+)
+
+
+async def _remap(course_id: int, before: list[dict]) -> None:
+    """A map made from an earlier merge follows the new one, carried over in code; only when the server refuses that
+    (the course's hours hold fewer units), the interview's session revises it once its turn is over."""
+    modules, renamed = course_plan.remapped(course_id, before, db.paper_merge(course_id))
+    done = await course_plan.revise_course_map(course_id, modules, renamed)
+    if not done.startswith("error"):
+        await course_plan.set_known(course_id, [], [t for m in modules for t in m.concepts if t not in m.known])
+        return
+    lesson = _interview(course_id)
+    if running := core._turns.get(lesson["id"]):
+        await asyncio.wait([running])
+    known = [c["title"] for c in db.concepts(course_id) if c["kind"] == "concept" and c["known"]]
+    problem, known_line = _untrusted(done.removeprefix("error: ")), _untrusted(", ".join(known) or "none")
+    core._start_turn(db.lesson(lesson["id"]), REMAP.format(problem=problem, known=known_line))
 
 
 def _start_reading(course_id: int, source_ids: list[int]) -> None:

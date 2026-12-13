@@ -342,6 +342,24 @@ def _time_line(lesson: dict) -> str | None:
     return None
 
 
+def _merged_unit(c: dict, names: dict[int, str]) -> str:
+    """One merged concept: its name, the papers it is the case of and what it needs."""
+    about = [f"case of {', '.join(_plain(names[p]) for p in c['cases'] if p in names)}"] if c["cases"] else []
+    about += [f"needs {', '.join(c['needs'])}"] if c["needs"] else []
+    return c["name"] + (f" ({'; '.join(about)})" if about else "")
+
+
+def _merged_line(merge: dict, names: dict[int, str]) -> str:
+    """The merge of a research course's papers, for the interview, the placement and the course map; its names and the
+    capstone's brief come from the readings of the papers, so they go in as untrusted text."""
+    background = "; ".join(_merged_unit(c, names) for c in merge["concepts"] if c["role"] == "background")
+    paper = "; ".join(_merged_unit(c, names) for c in merge["concepts"] if c["role"] == "paper")
+    capstone = _merged_unit({**merge["capstone"], "name": merge["capstone"]["title"], "needs": []}, names)
+    brief = " ".join(merge["capstone"]["brief"].split())
+    merged = f"background: {background or 'none'}. paper: {paper or 'none'}. capstone: {capstone}: {brief}"
+    return "[known] (this course) The learner's papers merged into one concept map, what the course map is built from: " + _untrusted(merged)
+
+
 def _known_lines(lesson: dict) -> list[str]:
     """What the app knows of the learner and the course: facts, placement, materials, scope and time."""
     known = [
@@ -355,6 +373,8 @@ def _known_lines(lesson: dict) -> list[str]:
             f"[known] (this course) {MATERIALS_LINE[lesson['course_kind']]}: "
             + ", ".join(f"{_plain(f['name'])} ({f['sections']} sections)" if f["status"] == "ready" else f"{_plain(f['name'])} (still being read)" for f in given)
         )
+    if lesson["course_kind"] == "research" and lesson["phase"] in ("interview", "placement") and (merge := plan_tools.done_merge(lesson["course_id"])):
+        known.append(_merged_line(merge, {f["id"]: f["name"] for f in given}))
     if lesson["details"]:
         known.append(f"[known] (this course) Scope set by the learner, the boundary for questions, plan and course map: {_untrusted(lesson['details'])}")
     if time := _time_line(lesson):

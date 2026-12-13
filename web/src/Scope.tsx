@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea'
 export type Scope = { details: string; hours: number | null }
 
 /** Shown on a new course before its interview: what the course should cover and how much teaching time it gets. Both optional. */
-export function ScopeForm(props: { disabled: boolean; onStart: (scope: Scope) => Promise<void> }) {
+export function ScopeForm(props: { disabled: boolean; note?: string; onStart: (scope: Scope) => Promise<void> }) {
   const { t } = useTranslation()
   const [details, setDetails] = useState('')
   const [hours, setHours] = useState('')
@@ -40,6 +40,7 @@ export function ScopeForm(props: { disabled: boolean; onStart: (scope: Scope) =>
       <Label htmlFor="scope-hours" className="text-base leading-normal font-normal">{t('scope.hours')}</Label>
       <Input id="scope-hours" className="max-w-40" type="number" min={1} max={5000} step={1} value={hours} onChange={(e) => setHours(e.target.value)} />
       <div className="text-sm text-muted-foreground">{t('scope.help')}</div>
+      {props.note && <div className="text-sm text-muted-foreground">{props.note}</div>}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={props.disabled || starting}>
           {t('scope.start')}

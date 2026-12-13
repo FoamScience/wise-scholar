@@ -18,6 +18,7 @@ from urllib.parse import unquote
 from .. import app as core
 from .. import coherence, db, egress, handwork, hub, models, resources, sandbox, search, sources, vault
 from ..tools import course_plan as plan_tools, practice as practice_tools
+from . import papers as paper_routes
 from ..app import SOURCE_LIMITS, Decision, SITTING_GAP, _areas_line, _course, _due, _lesson, _lesson_view, _map_outline, _playbook_line, _profile, _queue_claims, _turns, _untrusted, _warmed, app, log
 
 
@@ -301,6 +302,8 @@ async def start_course(course_id: int, body: Scope) -> dict:
         raise HTTPException(409, "the interview already started")
     # One line: the scope rides in every turn prompt, where a line break could pass for a new [event] or [state] line.
     details = " ".join(body.details.split())
+    if course["kind"] == "research" and not plan_tools.done_merge(course_id):
+        raise HTTPException(409, "read and merge the papers first")
     db.conn.execute("UPDATE courses SET details = ?, hours = ?, started = 1 WHERE id = ?", (details, body.hours, course_id))
     interview = db.row("SELECT id FROM lessons WHERE course_id = ?", course_id)
     core._start_turn(db.lesson(interview["id"]), "[event] The learner just created this course. Begin the interview.")
@@ -552,7 +555,9 @@ def room_full(files: int, total: int) -> tuple[str, str]:
 
 def _check_room(course_id: int, size: int = 0) -> None:
     """Room for one more file of size bytes, within the limits of the course's kind."""
-    files, total = SOURCE_LIMITS[db.course(course_id)["kind"]]
+    course = db.course(course_id)
+    paper_routes.require_open(course)
+    files, total = SOURCE_LIMITS[course["kind"]]
     held = db.sources(course_id)
     too_many, too_large = room_full(files, total)
     if len(held) >= files:

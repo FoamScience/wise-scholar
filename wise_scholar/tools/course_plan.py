@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from .. import db, figures, hub
+from . import side_turns as side_tools
 from ..playbooks import PLAYBOOKS, check_ranking, describe
 from ..tutor import _show, mcp
 
@@ -223,6 +224,159 @@ def _plan_needs(modules: list[Module], order: list[str]) -> tuple[dict[str, list
     return needs, problem or _needs_problem(order, needs)
 
 
+def done_merge(course_id: int) -> dict | None:
+    """A research course's merge of its papers once it is done: it ended well, is of every paper the course holds now,
+    each read, and no merge runs; None before that, and for a merge a paper change left behind."""
+    papers, merge = db.papers(course_id), db.paper_merge(course_id)
+    if not papers or not merge or not merge["ok"] or course_id in side_tools.merge_jobs:
+        return None
+    if any(p["status"] != "ready" or p["ok"] != 1 for p in papers) or merge["papers"] != [p["id"] for p in papers]:
+        return None
+    return merge
+
+
+def _merge_needs(merge: dict, titles: list[str]) -> dict[str, list[str]]:
+    """What each unit needs by the merge: the merged concepts it needs that are units, and in place of one the map
+    leaves out, what that one needs in turn."""
+    merged, inside = {c["name"]: c["needs"] for c in merge["concepts"]}, set(titles)
+
+    def reach(name: str, seen: set[str]) -> set[str]:
+        found = set()
+        for need in merged.get(name, ()):
+            if need in inside:
+                found.add(need)
+            elif need not in seen:
+                seen.add(need)
+                found |= reach(need, seen)
+        return found
+
+    return {t: sorted(found) for t in titles if (found := reach(t, set()))}
+
+
+def _units_problem(course_id: int, merge: dict, titles: list[str]) -> str | None:
+    """Why a map's units are not the merge of the papers: each a merged concept by its name, every paper the case of
+    one, the capstone last."""
+    capstone = merge["capstone"]["title"]
+    if stray := [t for t in titles if t not in {c["name"] for c in merge["concepts"]} | {capstone}]:
+        return f"error: units {stray} are not concepts merged from the learner's papers; give each unit the exact name of a merged concept in [known], and the capstone"
+    if titles[-1] != capstone:
+        return f"error: the map ends with the capstone unit {capstone!r}"
+    if uncovered := uncovered_papers(merge, titles):
+        named = {p["id"]: p["name"] for p in db.papers(course_id)}
+        return f"error: papers {[named[i] for i in uncovered]} are the case of no unit; add a unit that teaches what each adds"
+    return None
+
+
+def _merged_needs(merge: dict, titles: list[str]) -> dict[str, list[str]]:
+    """What each unit needs by the merge, and the capstone every unit that teaches what a paper adds."""
+    needs = _merge_needs(merge, titles)
+    papers = {c["name"] for c in merge["concepts"] if c["role"] == "paper"}
+    if cases := [t for t in titles if t in papers]:
+        needs[merge["capstone"]["title"]] = cases
+    return needs
+
+
+def _papers_problem(course_id: int, titles: list[str], needs: dict[str, list[str]]) -> tuple[dict[str, list[str]], str | None]:
+    """A research course's map is the merge of its papers (_units_problem), and each unit needs what the merge says
+    besides what the map gives."""
+    if db.course(course_id)["kind"] != "research":
+        return needs, None
+    merge = done_merge(course_id)
+    if not merge:
+        return needs, "error: the learner's papers are not merged since they changed; tell the learner the map waits for that, and end the turn"
+    if problem := _units_problem(course_id, merge, titles):
+        return needs, problem
+    merged = _merged_needs(merge, titles)
+    combined = {t: sorted({*needs.get(t, ()), *merged.get(t, ())}) for t in {*needs, *merged}}
+    return combined, _needs_problem(titles, combined)
+
+
+def _successor(old_concepts: list[dict], merge: dict, unit: str) -> str | None:
+    """What a unit of a map made from an old merge is in a new one: the new concept holding most of the readings'
+    concepts the unit held, when they are most of the unit's or most of the new concept's, the same-name one on a tie;
+    else the concept of the same name; None when gone. With no old concepts (the last merge failed) by name alone."""
+    key = side_tools._concept_key(unit)
+    named = next((c for c in merge["concepts"] if side_tools._concept_key(c["name"]) == key), None)
+    was = next((c for c in old_concepts if c["name"] == unit), None)
+    members = set(was["merges"]) if was else set()
+    best = max(merge["concepts"], key=lambda c: (len(members & set(c["merges"])), c is named))
+    shared = len(members & set(best["merges"]))
+    if shared and (2 * shared > len(members) or 2 * shared > len(best["merges"])):
+        return best["name"]
+    return named["name"] if named else None
+
+
+def _cover(merge: dict, titles: list[str]) -> list[str]:
+    """Concepts that make each paper no unit is the case of the case of one, each time the one covering most."""
+    cases = {c["name"]: set(c["cases"]) for c in merge["concepts"]}
+    left, added = set(uncovered_papers(merge, titles)), []
+    while left:
+        best = max(cases, key=lambda name: len(cases[name] & left))
+        if not cases[best] & left:
+            break
+        added.append(best)
+        left -= cases[best]
+    return added
+
+
+def _ordered(titles: list[str], needs: dict[str, list[str]]) -> list[str]:
+    """The titles in their order as far as it keeps every unit after what it needs."""
+    at = {t: n for n, t in enumerate(titles)}
+    order = graphlib.TopologicalSorter({t: needs.get(t, []) for t in titles})
+    order.prepare()
+    ready, out = [], []
+    while order.is_active():
+        ready = sorted([*ready, *order.get_ready()], key=at.__getitem__)
+        out.append(ready.pop(0))
+        order.done(out[-1])
+    return out
+
+
+def _regrouped(order: list[str], module_of: dict[str, str], known: set[str], needs: dict[str, list[str]]) -> list[Module]:
+    """Units in order, each in its module while that module is the last one begun, else in the last one, each with
+    its whole list of needs, an empty one too, so no edge of an earlier map stays."""
+    modules: list[Module] = []
+    for title in order:
+        if not modules or module_of[title] not in {m.title for m in modules}:
+            modules.append(Module(title=module_of[title], concepts=[]))
+        modules[-1].concepts.append(title)
+        modules[-1].needs[title] = needs.get(title, [])
+        if title in known:
+            modules[-1].known.append(title)
+    return modules
+
+
+def _joined(units: list[dict], old_concepts: list[dict], merge: dict) -> dict[str, list[dict]]:
+    """The units of the map each concept of the new merge takes, in map order; the map's last unit is its capstone."""
+    joined: dict[str, list[dict]] = {}
+    for unit in units[:-1]:
+        if new := _successor(old_concepts, merge, unit["title"]):
+            joined.setdefault(new, []).append(unit)
+    joined.setdefault(merge["capstone"]["title"], []).append(units[-1])
+    return joined
+
+
+def remapped(course_id: int, old_concepts: list[dict], merge: dict) -> tuple[list[Module], list[Renamed]]:
+    """A map made from an old merge carried over to a new one: the units a concept takes become one unit, the one
+    already of its name or else the first, renamed, and known only when every unit it took was; a unit no concept
+    takes goes; a paper no unit is the case of gets one before the capstone; every unit comes after what it needs by
+    the new merge."""
+    units = [c for c in db.concepts(course_id) if c["kind"] == "concept"]
+    joined = _joined(units, old_concepts, merge)
+    kept = {new: next((u for u in taken if u["title"] == new), taken[0]) for new, taken in joined.items()}
+    capstone = merge["capstone"]["title"]
+    titles = [new for u in units for new, k in kept.items() if k is u and new != capstone]
+    added = _cover(merge, titles)
+    titles = [*titles, *added]
+    module_of = {new: k["module"] for new, k in kept.items()}
+    for title in added:
+        module_of[title] = module_of[capstone]
+    known = {new for new, taken in joined.items() if all(u["known"] for u in taken)}
+    order = [*_ordered(titles, _merge_needs(merge, titles)), capstone]
+    renamed = [Renamed(old=k["title"], new=new) for new, k in kept.items() if new != k["title"]]
+    return _regrouped(order, module_of, known, _merged_needs(merge, order)), renamed
+
+
 def _titles_of(course_id: int, kind: str) -> set[str]:
     return {c["title"] for c in db.concepts(course_id) if c["kind"] == kind}
 
@@ -289,7 +443,11 @@ async def set_course_map(course_id: int, modules: list[Module]) -> str:
         return "error: this course already has a map"
     if not any(m.concepts for m in modules):
         return "error: the map has no concepts"
-    needs, problem = _plan_needs(modules, [t for m in modules for t in m.concepts])
+    titles = [t for m in modules for t in m.concepts]
+    needs, problem = _plan_needs(modules, titles)
+    if problem:
+        return problem
+    needs, problem = _papers_problem(course_id, titles, needs)
     if problem:
         return problem
     if problem := _over_budget(db.course(course_id), modules):
@@ -327,6 +485,9 @@ async def revise_course_map(course_id: int, modules: list[Module], renamed: list
     if problem := _revise_titles_problem(course_id, modules, titles, hours):
         return problem
     needs, problem = _plan_needs(modules, titles)
+    if problem:
+        return problem
+    needs, problem = _papers_problem(course_id, titles, needs)
     if problem:
         return problem
     names = {r.old: r.new for r in renamed}

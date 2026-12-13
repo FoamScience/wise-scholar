@@ -32,11 +32,11 @@ type Reading = {
 
 /** A research course's papers, each read once for what it assumes and adds, then all merged into one set of concepts;
  * the learner confirms the estimate first. */
-export function PapersPanel(props: { courseId: number; onError: (message: string) => void }) {
+export function PapersPanel(props: { courseId: number; onError: (message: string) => void; onMerged?: (merged: boolean) => void }) {
   const { t } = useTranslation()
   const [reading, setReading] = useState<Reading | null>(null)
   const [busy, setBusy] = useState(false)
-  const { courseId, onError } = props
+  const { courseId, onError, onMerged } = props
 
   useEffect(() => {
     const load = () => api<Reading>(`/api/courses/${courseId}/papers`).then(setReading, (err: Error) => onError(err.message))
@@ -44,6 +44,10 @@ export function PapersPanel(props: { courseId: number; onError: (message: string
     const changes = new Set(['papers.updated', 'source.updated', 'source.removed'])
     return followCourse(courseId, (ev) => changes.has(ev.type) && load(), load)
   }, [courseId, onError])
+
+  useEffect(() => {
+    onMerged?.(reading?.merge.status === 'done')
+  }, [reading, onMerged])
 
   if (!reading || reading.papers.length === 0) return null
   const { estimate, merge } = reading

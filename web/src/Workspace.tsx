@@ -12,6 +12,7 @@ import { lessonTitle, lessonView, moduleRuns, outlineOf, replayShown, unitDone }
 import { OutlineCard } from './Outline'
 import type { Block, Concept, CourseDetail, Lesson, Ranked, Resource, SetupStep } from './course'
 import { ScopeCard, ScopeForm } from './Scope'
+import type { Scope } from './Scope'
 import { PapersPanel } from './Papers'
 import type { Source } from './Sources'
 import { MAP_ROW, ModuleGroup, SideMenu } from './CourseMap'
@@ -608,23 +609,37 @@ function LessonIntro(props: {
           <a className={LINK} href={`#/lesson/${lesson.id}/handout/student`}>{t('handout.student')}</a>
         </div>
       )}
-      {lesson.phase === 'interview' && course.kind === 'research' && <PapersPanel courseId={course.id} onError={props.onError} />}
-      {lesson.phase === 'interview' &&
-        (course.started ? (
-          <ScopeCard course={course} />
-        ) : (
-          <ScopeForm
-            disabled={lesson.running}
-            onStart={(scope) =>
-              api<CourseDetail>(`/api/courses/${course.id}/start`, scope).then(
-                ({ details, hours, started }) => {
-                  props.setCourse((c) => c && { ...c, details, hours, started })
-                },
-                (err: Error) => props.onError(err.message),
-              )
-            }
-          />
-        ))}
+      {lesson.phase === 'interview' && <InterviewSetup course={course} lesson={lesson} setCourse={props.setCourse} onError={props.onError} />}
+    </>
+  )
+}
+
+/** Above the interview: a research course's papers, then the scope form, which waits for the papers to be merged. */
+function InterviewSetup(props: {
+  course: CourseDetail
+  lesson: Lesson
+  setCourse: Dispatch<SetStateAction<CourseDetail | null>>
+  onError: (message: string) => void
+}) {
+  const { t } = useTranslation()
+  const { course } = props
+  const [merged, setMerged] = useState(false)
+  const papersFirst = course.kind === 'research' && !merged
+  const start = (scope: Scope) =>
+    api<CourseDetail>(`/api/courses/${course.id}/start`, scope).then(
+      ({ details, hours, started }) => {
+        props.setCourse((c) => c && { ...c, details, hours, started })
+      },
+      (err: Error) => props.onError(err.message),
+    )
+  return (
+    <>
+      {course.kind === 'research' && <PapersPanel courseId={course.id} onError={props.onError} onMerged={setMerged} />}
+      {course.started ? (
+        <ScopeCard course={course} />
+      ) : (
+        <ScopeForm disabled={props.lesson.running || papersFirst} note={papersFirst ? t('scope.papersFirst') : undefined} onStart={start} />
+      )}
     </>
   )
 }

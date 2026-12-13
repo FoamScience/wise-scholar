@@ -481,6 +481,50 @@ def _strands_brief(lesson: dict, course_id: int) -> str:
     return strands
 
 
+BACKGROUND_UNIT = (
+    "\nThis unit is background the learner's papers assume: teach it from your own knowledge and cite none of their "
+    "sections; the learner sees its blocks marked as not from their papers."
+)
+
+
+def _paper_unit_brief(lesson: dict) -> str:
+    """Where a research course's unit stands in the merge of the papers: background taught from the tutor's own
+    knowledge, what papers add with the sections their readings found it in, or the capstone that compares them. Names,
+    gists and the brief come from the readings of the papers, so they go in as untrusted text."""
+    merge = db.paper_merge(lesson["course_id"]) if lesson["course_kind"] == "research" else None
+    if not merge or not merge["ok"]:
+        return ""
+    if lesson["concept"] == merge["capstone"]["title"]:
+        brief = _untrusted(" ".join(merge["capstone"]["brief"].split()))
+        return f"\nThis unit is the capstone, comparing the learner's papers: {brief} Work through it with the papers at hand, citing the section behind each paper's claim."
+    concept = next((c for c in merge["concepts"] if c["name"] == lesson["concept"]), None)
+    if not concept:
+        return ""
+    if concept["role"] == "background":
+        return BACKGROUND_UNIT
+    return (
+        f"\nThis unit teaches what the learner's papers add: {_untrusted(concept['gist'])} Its cases: {'; '.join(_cases(lesson['course_id'], concept))}. "
+        "Read those sections with read_source and cite the section behind every claim a paper makes."
+    )
+
+
+def _cases(course_id: int, concept: dict) -> list[str]:
+    """Each paper a merged concept is the case of, with the sections its reading found the concept in."""
+    found = {c["id"]: c for c in db.paper_concepts(course_id)}
+    names = {p["id"]: p["name"] for p in db.papers(course_id)}
+    cases = []
+    for paper in (p for p in concept["cases"] if p in names):
+        sections = sorted({s for i in concept["merges"] if i in found and found[i]["source_id"] == paper for s in found[i]["sections"]})
+        cases.append(core._plain(names[paper]) + (f" (sections {', '.join(map(str, sections))})" if sections else ""))
+    return cases
+
+
+def _require_merged(course_id: int) -> None:
+    """A research course opens its first unit only once every paper it holds is read and merged into the map."""
+    if db.course(course_id)["kind"] == "research" and not core.plan_tools.done_merge(course_id):
+        raise HTTPException(409, "read and merge every paper before the first lesson")
+
+
 def _earlier_brief(course_id: int, lesson_id: int) -> str:
     earlier = history.digest([
         _lesson_view(row["id"])
@@ -502,6 +546,7 @@ async def open_concept(concept_id: int) -> dict:
     existing = db.row("SELECT id FROM lessons WHERE concept_id = ?", concept_id)
     if existing:
         return _lesson_view(existing["id"])
+    _require_merged(concept["course_id"])
     practice = concept["kind"] == "practice"
     tasks = _practice_tasks(concept_id) if practice else []
     # a practice has no outline to estimate its cards: its tasks are fixed now, and the closing summary is one more
@@ -514,7 +559,7 @@ async def open_concept(concept_id: int) -> dict:
     if practice:
         core._start_turn(lesson, f"[event] The practice begins. Course map:\n{outline}\n{_practice_brief(tasks)}{_practice_claims(concept_id, lesson['profile_id'])}")
         return view
-    strands = _strands_brief(lesson, concept["course_id"])
+    strands = _strands_brief(lesson, concept["course_id"]) + _paper_unit_brief(lesson)
     earlier = _earlier_brief(concept["course_id"], lesson_id)
     core._start_turn(lesson, f"[event] The lesson begins. Course map:\n{outline}{strands}{earlier}{_claims_brief(lesson)}{core._playbook_line(lesson['mechanism'])}")
     return view
