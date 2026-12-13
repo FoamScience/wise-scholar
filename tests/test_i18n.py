@@ -6,7 +6,7 @@ from pathlib import Path
 
 os.environ.setdefault("WISE_SCHOLAR_DB", os.path.join(tempfile.mkdtemp(), "test.db"))
 
-from wise_scholar import app, backends, challenge, registry  # noqa: E402
+from wise_scholar import app, backends, challenge, registry, sources  # noqa: E402
 from wise_scholar.routes import blocks, contributions, courses, learner, lessons, media, papers, sharing  # noqa: E402
 from wise_scholar.playbooks import PLAYBOOKS  # noqa: E402
 
@@ -39,6 +39,12 @@ def test_every_learner_facing_server_error_is_translated():
     assert "already answered" in errors and "a course holds at most 20 files" in errors
     for code in ("fr", "ar"):
         assert errors - set(LOCALES[code]["server"]) == set()
+
+
+def test_every_reason_a_file_could_not_be_read_is_translated():
+    assert {sources.GARBLED, sources.NO_TEXT, sources.UNREADABLE} <= set(sources.MESSAGES)
+    for code in ("fr", "ar"):
+        assert set(sources.MESSAGES) - set(LOCALES[code]["server"]) == set()
 
 
 def test_every_registry_message_is_translated():

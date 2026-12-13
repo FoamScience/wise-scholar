@@ -1,6 +1,7 @@
 """Text out of a learner's own files, cut into sections the tutor can search and read one at a time. Parsing runs
 in a child process with a time and memory limit: a crafted PDF or EPUB then costs one child, not the server."""
 import json
+import logging
 import os
 import re
 import resource
@@ -14,6 +15,17 @@ MAX_PARTS = 2000  # pages or chapters read from one file
 MAX_TEXT = 20_000_000  # characters kept from one file
 EXTRACT_SECONDS = 120
 EXTRACT_MEMORY = 2 * 1024**3
+GARBLED_SHARE = 0.2  # control characters among the visible ones; the worst readable paper seen had 0.023
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")  # every Cc character but tab, newline and carriage return
+SPACE = re.compile(r"[^\S\x0b\x0c\x1c-\x1f\x85]")  # whitespace that is not a control character
+UNSUPPORTED = "unsupported file type; use PDF, EPUB, HTML, Markdown, text or source code"
+SLOW = "the file took too long to read"
+UNREADABLE = "the file could not be read"
+NO_TEXT = "no text could be read from the file"
+GARBLED = "the file's text comes out as unreadable symbols; another copy of it, or one run through text recognition (OCR), may work"
+MESSAGES = (UNSUPPORTED, SLOW, UNREADABLE, NO_TEXT, GARBLED)
+
+log = logging.getLogger("wise_scholar")
 
 
 class Unreadable(ValueError):
@@ -56,7 +68,7 @@ def extract(path: Path) -> list[tuple[str, str]]:
     the learner when the file cannot be read."""
     suffix = path.suffix.lower()
     if suffix not in HEADING_SUFFIXES | TEXT_SUFFIXES:
-        raise Unreadable(f"unsupported file type {suffix or path.name!r}; use PDF, EPUB, HTML, Markdown, text or source code")
+        raise Unreadable(UNSUPPORTED)
     try:
         run = subprocess.run(
             [sys.executable, "-m", "wise_scholar.sources", str(path)],
@@ -68,13 +80,23 @@ def extract(path: Path) -> list[tuple[str, str]]:
             env={"PATH": os.environ.get("PATH", ""), "PYTHONIOENCODING": "utf-8"},
         )
     except subprocess.TimeoutExpired:
-        raise Unreadable("the file took too long to read") from None
+        raise Unreadable(SLOW) from None
     if run.returncode != 0:
-        raise Unreadable("the file could not be read (" + (run.stderr.strip().splitlines() or ["the reader failed"])[-1][:80] + ")")
+        log.warning("reading %s failed: %s", path.name, (run.stderr.strip().splitlines() or ["the reader failed"])[-1][:80])
+        raise Unreadable(UNREADABLE)
     try:
-        return [(title, text) for title, text in json.loads(run.stdout)]
+        parts = [(title, text) for title, text in json.loads(run.stdout)]
     except (ValueError, TypeError):
         raise RuntimeError(f"the reader gave no usable answer: {run.stdout[:200]!r}") from None
+    if garbled([text for _, text in parts]):
+        raise Unreadable(GARBLED)
+    return parts
+
+
+def garbled(texts: list[str]) -> bool:
+    """Text mostly made of control characters: what a PDF whose fonts have no character map gives instead of words."""
+    visible = sum(len(text) - sum(1 for _ in SPACE.finditer(text)) for text in texts)
+    return visible > 0 and sum(1 for text in texts for _ in CONTROL.finditer(text)) > GARBLED_SHARE * visible
 
 
 def _limit_memory() -> None:

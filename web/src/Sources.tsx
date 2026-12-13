@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, failure } from './api'
-import { fileSize } from './i18n'
+import { fileSize, serverMessage } from './i18n'
 import { Swap } from './Swap'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -75,7 +75,7 @@ export function SourcesPanel(props: {
     <div className="flex flex-col gap-2 border-t py-3">
       <div className="text-sm leading-snug font-medium text-ink-2">{t('sources.label')}</div>
       {props.sources.map((s) => (
-        <div key={s.id} className="flex items-center gap-2 text-sm break-words" title={s.error ?? undefined}>
+        <div key={s.id} className="flex items-center gap-2 text-sm break-words" title={s.error ? serverMessage(s.error) : undefined}>
           <span className="grow">
             {s.name} <span className="text-muted-foreground">({fileSize(s.size)})</span>
           </span>
