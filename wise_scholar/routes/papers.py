@@ -1,9 +1,11 @@
 """A research course's papers, each read by a background turn of its own for what it assumes and what it adds, once the
 learner has seen what the reading will cost and confirmed it. Until the first lesson, papers added later or whose
-reading failed are read on their own; the others keep what was recorded."""
+reading failed are read on their own; the others keep what was recorded. Once every paper is read, one more turn merges
+what the readings recorded into one set of concepts, for the course map to be built from."""
 import asyncio
 import math
 import re
+from types import SimpleNamespace
 
 from fastapi import HTTPException
 from pydantic import BaseModel
@@ -11,6 +13,7 @@ from pydantic import BaseModel
 from .. import app as core
 from .. import backends, db, hub
 from ..backends import api
+from ..tools import course_plan
 from ..tools import side_turns as side_tools
 from ..app import LOCALE_NAMES, _plain, _untrusted, app, log
 
@@ -29,6 +32,14 @@ OUTPUT_TOKENS = 8_000
 # One reading holds at most this many tokens of a paper, so every request of its turn stays under the prompt size
 # that api.LONG_PRICES are charged past; a longer paper is read in part, and the learner told so.
 PAPER_TOKENS = api.LONG_PROMPT - TURN_TOKENS - OUTPUT_TOKENS
+# The merge's prompt is its instructions and tool, then every recorded concept as one [concept] line; a paper not read
+# yet counts as 20 lines of about 60 tokens. It writes about 120 tokens a concept (a gist, merges, needs, cases) and
+# 400 for the capstone, and makes as many requests as a reading.
+MERGE_TURN_TOKENS = 3_000
+CONCEPT_TOKENS = 60
+CONCEPTS_PER_PAPER = 20
+MERGED_TOKENS = 120
+CAPSTONE_TOKENS = 400
 _reading: dict[int, asyncio.Task] = {}
 _current: dict[int, int] = {}  # course id -> the paper its reading turn reads now
 
@@ -81,13 +92,57 @@ def _tokens(text: str) -> float:
 def _estimate(papers: list[dict]) -> dict:
     """Tokens in and out and, at the list price of the model the turns run on, dollars; None for a model without a
     price here."""
-    read = sum(p["tokens"] for p in papers)
-    tokens_in = (len(papers) * TURN_TOKENS + read) * REQUESTS
-    tokens_out = len(papers) * OUTPUT_TOKENS
-    model = backends.model_for("papers")
-    prices = api.PRICES.get(backends.API_MODELS.get(model, model))
-    cost = (tokens_in * prices[0] + tokens_out * prices[3]) / 1e6 if prices else None
-    return {"papers": len(papers), "tokens": math.ceil(tokens_in + tokens_out), "cost": cost, "model": model, "cut": sum(p["cut"] for p in papers)}
+    prompts = [TURN_TOKENS + p["tokens"] for p in papers for _ in range(REQUESTS)]
+    return {"papers": len(papers), **_priced("papers", prompts, len(papers) * OUTPUT_TOKENS), "cut": sum(p["cut"] for p in papers)}
+
+
+def _merge_estimate(course_id: int, papers: list[dict]) -> dict:
+    """From the prompt of the papers read so far, and a guess for the others."""
+    read = [p for p in papers if p["status"] == "read"]
+    shown = _tokens(_merge_prompt(db.course(course_id), _interview(course_id)["locale"], read)) if read else 0
+    prompt = MERGE_TURN_TOKENS + shown + (len(papers) - len(read)) * CONCEPTS_PER_PAPER * CONCEPT_TOKENS
+    concepts = sum(p["concepts"] for p in read) + (len(papers) - len(read)) * CONCEPTS_PER_PAPER
+    return _priced("merge", [prompt] * REQUESTS, concepts * MERGED_TOKENS + CAPSTONE_TOKENS)
+
+
+def _priced(kind: str, prompts: list[float], tokens_out: float) -> dict:
+    """Tokens in and out and, at the list price of the model the turns of this kind run on, dollars: each request's
+    prompt on its own, at api.LONG_PRICES past api.LONG_PROMPT; None for a model without a price here."""
+    model = backends.model_for(kind)
+    per_request = tokens_out / max(len(prompts), 1)
+    costs = [
+        api.cost(backends.API_MODELS.get(model, model), SimpleNamespace(
+            input_tokens=prompt, output_tokens=per_request, cache_read_input_tokens=0, cache_creation_input_tokens=0,
+        ))
+        for prompt in prompts
+    ]
+    cost = None if None in costs else sum(costs)
+    return {"tokens": math.ceil(sum(prompts) + tokens_out), "cost": cost, "model": model}
+
+
+def _merge_status(course_id: int, papers: list[dict], merge: dict | None) -> str:
+    """waiting while a paper is not read, due once all are and no merge is of them, running, done or failed."""
+    if course_id in side_tools.merge_jobs:
+        return "running"
+    if not papers or any(p["status"] != "read" for p in papers):
+        return "waiting"
+    if not merge or merge["papers"] != [p["id"] for p in papers]:
+        return "due"
+    return "done" if merge["ok"] else "failed"
+
+
+def _merge_view(course_id: int, papers: list[dict]) -> dict:
+    """How far the merge got, what it would cost, and once done, about how many units make every paper the case of one
+    and whether the course's hours hold them."""
+    merge = db.paper_merge(course_id)
+    status = _merge_status(course_id, papers, merge)
+    done = merge if status == "done" else None
+    return {
+        "status": status,
+        "estimate": _merge_estimate(course_id, papers) if papers and status in ("waiting", "due", "failed") else None,
+        "concepts": len(done["concepts"]) if done else None,
+        "budget": course_plan.papers_budget(db.course(course_id), done) if done else None,
+    }
 
 
 def _sizes(course_id: int, papers: list[dict]) -> dict[int, dict]:
@@ -119,6 +174,7 @@ def _view(course_id: int) -> dict:
         "estimate": _estimate([p for p in papers if p["status"] in ("unread", "failed")]),
         "running": course_id in _reading,
         "open": _open(course_id),
+        "merge": _merge_view(course_id, papers),
     }
 
 
@@ -131,7 +187,8 @@ def list_papers(course_id: int) -> dict:
 
 @app.post("/api/courses/{course_id}/papers/read")
 async def read_papers(course_id: int, body: Confirm) -> dict:
-    """The learner confirms the estimate: papers are the ones it was for, and only those are read."""
+    """The learner confirms the estimate: papers are the ones it was for, and only those are read, then merged with the
+    others. With every paper read, papers is empty and only the merge runs, when the last one failed or is out of date."""
     _research(course_id)
     if not _open(course_id):
         raise HTTPException(409, "papers are read only until the first lesson")
@@ -141,7 +198,7 @@ async def read_papers(course_id: int, body: Confirm) -> dict:
     if any(p["status"] == "processing" for p in view["papers"]):
         raise HTTPException(409, "wait until every file is processed")
     waiting = [p["id"] for p in view["papers"] if p["status"] in ("unread", "failed")]
-    if not waiting:
+    if not waiting and view["merge"]["status"] not in ("due", "failed"):
         raise HTTPException(409, "every paper is read already")
     if sorted(body.papers) != waiting:
         raise HTTPException(409, "the papers changed since the estimate; look at it again")
@@ -181,10 +238,14 @@ async def _read_one(course: dict, lesson: dict, source: dict) -> str | None:
     return "unrecorded" if final["ok"] else "turn"
 
 
+def _interview(course_id: int) -> dict:
+    return db.lesson(db.row("SELECT id FROM lessons WHERE course_id = ? ORDER BY id LIMIT 1", course_id)["id"])
+
+
 async def _read(course_id: int, source_ids: list[int]) -> None:
     """One paper at a time: the turns share the course's interview lesson, which holds one turn of a kind."""
     course = db.course(course_id)
-    lesson = db.lesson(db.row("SELECT id FROM lessons WHERE course_id = ? ORDER BY id LIMIT 1", course_id)["id"])
+    lesson = _interview(course_id)
     for source_id in source_ids:
         source = db.row("SELECT id, name FROM sources WHERE id = ?", source_id)
         if not source:
@@ -197,10 +258,46 @@ async def _read(course_id: int, source_ids: list[int]) -> None:
             log.exception("recording the reading of paper %s of course %s", source_id, course_id)
 
 
+def _merge_prompt(course: dict, locale: str, papers: list[dict]) -> str:
+    lines = [
+        f"[state] course_id={course['id']}",
+        f"[language] Write concept names, gists and the capstone in {LOCALE_NAMES[locale]}; symbols, formulas and the names of methods stay as the papers write them.",
+        f"[course] {_untrusted(course['topic'])} | wanted: {_untrusted(course['details'] or '') or 'not said'}",
+    ]
+    concepts = db.paper_concepts(course["id"])
+    for p in papers:
+        lines.append(f"[paper {p['id']}] {_plain(p['name'])}")
+        lines += [f"[concept {c['id']}] {c['role']} · {c['name']}: {c['gist']}" for c in concepts if c["source_id"] == p["id"]]
+    return "\n".join(lines)
+
+
+async def _merge(course_id: int) -> None:
+    """One turn merges what every paper's reading recorded, once all are read and no merge is of them yet."""
+    papers = [{**p, "status": _status(p, None)} for p in db.papers(course_id)]
+    if _merge_status(course_id, papers, db.paper_merge(course_id)) not in ("due", "failed"):
+        return
+    ids = [p["id"] for p in papers]
+    lesson = _interview(course_id)
+    job = {"papers": ids, "done": False}
+    side_tools.merge_jobs[course_id] = job
+    hub.publish(course_id, {"type": "papers.updated"})
+    try:
+        prompt = await asyncio.to_thread(_merge_prompt, db.course(course_id), lesson["locale"], papers)
+        await core._background_turn(lesson, prompt, "merge", "merge of the papers")
+    except Exception:
+        log.exception("merging the papers of course %s", course_id)
+    finally:
+        side_tools.merge_jobs.pop(course_id, None)
+    if not job["done"]:
+        db.merge_failed(course_id, ids)
+
+
 def _start_reading(course_id: int, source_ids: list[int]) -> None:
     async def run() -> None:
         try:
             await _read(course_id, source_ids)
+            _current.pop(course_id, None)
+            await _merge(course_id)
         except Exception:
             log.exception("reading the papers of course %s", course_id)
         finally:

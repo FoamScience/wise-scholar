@@ -46,6 +46,10 @@ def reader(monkeypatch):
     seen = []
 
     async def run_turn(prompt, session_id, resume, name, cwd, phase, token):
+        if phase == "merge":
+            async for event in _merge_by_name(prompt, token):
+                yield event
+            return
         assert phase == "papers"
         seen.append(prompt)
         state = prompt.split("\n", 1)[0]
@@ -63,6 +67,21 @@ def reader(monkeypatch):
 
     monkeypatch.setattr(app, "backend", SimpleNamespace(run_turn=run_turn))
     return seen
+
+
+async def _merge_by_name(prompt: str, token: str):
+    """The backend's model in the merge turn that follows the readings: concepts of the same name are one."""
+    course_id = int(prompt.split("course_id=")[1].split()[0])
+    named: dict[str, list[dict]] = {}
+    for c in db.paper_concepts(course_id):
+        named.setdefault(c["name"], []).append(c)
+    concepts = [
+        {"name": n, "gist": f"{n}.", "merges": [c["id"] for c in cs], "cases": sorted({c["source_id"] for c in cs})}
+        for n, cs in named.items()
+    ]
+    capstone = {"title": "The papers compared", "brief": "Compare the papers' models and what they leave open."}
+    await tutor.mcp._tool_manager.call_tool("record_merge", {"course_id": course_id, "concepts": concepts, "capstone": capstone}, _context(token))
+    yield {"type": "turn.done", "ok": True, "error": None, "usage": {**USED, "model": "claude-sonnet-5-5"}}
 
 
 async def _read(course_id: int, papers: list[int]) -> dict:
@@ -88,7 +107,8 @@ def test_each_paper_is_read_by_its_own_haiku_turn_after_the_learner_confirms_its
     }
     assert all(c["sections"] == [section_ids(c["source_id"])[0]] for c in concepts)
     usage = db.rows("SELECT kind, model FROM usage WHERE course_id = ?", course)
-    assert usage == [{"kind": "papers", "model": "claude-haiku-5-5"}] * 2
+    assert usage == [{"kind": "papers", "model": "claude-haiku-5-5"}] * 2 + [{"kind": "merge", "model": "claude-sonnet-5-5"}]
+    assert {c["name"]: c["papers"] for c in db.paper_merge(course)["concepts"]}["Contact angle"] == [one, two]
     view = paper_routes.list_papers(course)
     assert [(p["status"], p["concepts"]) for p in view["papers"]] == [("read", 2), ("read", 2)]
     assert view["estimate"]["papers"] == 0
@@ -132,8 +152,12 @@ def test_the_estimate_counts_tokens_by_script_sends_each_paper_three_times_and_p
 
 
 def one_turn(monkeypatch, records: bool, ok: bool, seen: list | None = None) -> None:
-    """A paper turn that records one contribution from the paper's first section, or nothing, then ends ok or not."""
+    """A paper turn that records one contribution from the paper's first section, or nothing, then ends ok or not; the
+    merge turn after the readings fails."""
     async def run_turn(prompt, session_id, resume, name, cwd, phase, token):
+        if phase == "merge":
+            yield {"type": "turn.done", "ok": False, "error": "not merged here", "usage": None}
+            return
         if seen is not None:
             seen.append(prompt)
         if records:

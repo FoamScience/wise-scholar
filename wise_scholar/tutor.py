@@ -165,6 +165,7 @@ RECAP_TOOLS = ("write_recap",)
 GIST_TOOLS = ("board_help", "add_board")
 REDRAW_TOOLS = ("view_redraw_source", "keep_redraw")
 PAPER_TOOLS = ("record_paper",)
+MERGE_TOOLS = ("record_merge",)
 CONTRIBUTE_TOOLS = ("find_repos", "find_issues", "look_at_repo", "outline_repo_file", "read_repo_lines", "search_repo_code", "suggest_contributions")
 _searched: set[int] = set()  # lessons whose running graph turn has searched the claims
 _calling: ContextVar[dict | None] = ContextVar("calling", default=None)
@@ -180,8 +181,8 @@ _calling: ContextVar[dict | None] = ContextVar("calling", default=None)
 # courses, a recap turn writes the story of a finished course, a contribute turn searches GitHub for open-source work
 # that puts a finished course to use, a gist turn writes a finished lesson's gist board, a redraw turn draws a workspace
 # image again for a board while the lesson's tool call waits on it, a papers turn reads one paper of a research course
-# for what it assumes and adds; each may call only its own
-# tools, and a lesson turn may call none of them.
+# for what it assumes and adds, a merge turn merges what the papers' readings recorded into one set of concepts; each
+# may call only its own tools, and a lesson turn may call none of them.
 # lesson_id, or (kind, lesson_id) -> {"token", "calls", "lesson_id", "course_id", "kind", "asked", "closed"}; asked: the
 # block a question on which started the turn, None in any other turn; closed: set once the turn's chat is dropped
 turns: dict[int | tuple[str, int], dict] = {}
@@ -241,12 +242,14 @@ def _token(request_context) -> str | None:
         return None
 
 
+SIDE_TOOLS = {
+    "graph": GRAPH_TOOLS, "cards": CARD_TOOLS, "cleanup": CLEANUP_TOOLS, "explore": EXPLORE_TOOLS, "recap": RECAP_TOOLS,
+    "contribute": CONTRIBUTE_TOOLS, "redraw": REDRAW_TOOLS, "papers": PAPER_TOOLS, "merge": MERGE_TOOLS,
+}
+
+
 def _kind(tool: str) -> str:
-    return (
-        "graph" if tool in GRAPH_TOOLS else "cards" if tool in CARD_TOOLS else "cleanup" if tool in CLEANUP_TOOLS
-        else "explore" if tool in EXPLORE_TOOLS else "recap" if tool in RECAP_TOOLS else "contribute" if tool in CONTRIBUTE_TOOLS
-        else "redraw" if tool in REDRAW_TOOLS else "papers" if tool in PAPER_TOOLS else "lesson"
-    )
+    return next((kind for kind, tools in SIDE_TOOLS.items() if tool in tools), "lesson")
 
 
 def _serves(tool: str, kind: str) -> bool:

@@ -15,14 +15,23 @@ type Paper = {
   cut: boolean
   error: 'turn' | 'unrecorded' | null
 }
+type Priced = { tokens: number; cost: number | null; model: string }
+type Merge = {
+  status: 'waiting' | 'due' | 'running' | 'done' | 'failed'
+  estimate: Priced | null
+  concepts: number | null
+  budget: { units: number; hours: number; short: boolean } | null
+}
 type Reading = {
   papers: Paper[]
-  estimate: { papers: number; tokens: number; cost: number | null; model: string; cut: number }
+  estimate: Priced & { papers: number; cut: number }
   running: boolean
   open: boolean
+  merge: Merge
 }
 
-/** A research course's papers, each read once for what it assumes and adds; the learner confirms the estimate first. */
+/** A research course's papers, each read once for what it assumes and adds, then all merged into one set of concepts;
+ * the learner confirms the estimate first. */
 export function PapersPanel(props: { courseId: number; onError: (message: string) => void }) {
   const { t } = useTranslation()
   const [reading, setReading] = useState<Reading | null>(null)
@@ -37,7 +46,8 @@ export function PapersPanel(props: { courseId: number; onError: (message: string
   }, [courseId, onError])
 
   if (!reading || reading.papers.length === 0) return null
-  const { estimate } = reading
+  const { estimate, merge } = reading
+  const cost = (priced: Priced) => (priced.cost === null ? t('papers.noPrice') : t('papers.cost', { cost: dollars(priced.cost) }))
   const waiting = reading.papers.filter((p) => p.status === 'unread' || p.status === 'failed').map((p) => p.id)
 
   function read() {
@@ -70,15 +80,44 @@ export function PapersPanel(props: { courseId: number; onError: (message: string
       {!reading.open ? (
         <div className="text-sm text-muted-foreground">{t('papers.settled')}</div>
       ) : estimate.papers === 0 ? (
-        !reading.running && <div className="text-sm text-muted-foreground">{t('papers.done')}</div>
+        merge.status === 'running' ? (
+          <div className="text-sm text-muted-foreground">{t('papers.merge.running')}</div>
+        ) : merge.status === 'done' && merge.budget ? (
+          <>
+            <div className="text-sm text-muted-foreground">{t('papers.merge.done', { count: merge.concepts ?? 0 })}</div>
+            <div className="text-sm text-muted-foreground">{t('papers.merge.budget', { count: merge.budget.units, hours: merge.budget.hours })}</div>
+            {merge.budget.short && <div className="rounded-md bg-warm-tint px-4 py-2 text-sm text-warm-ink">{t('papers.merge.short', { hours: merge.budget.hours })}</div>}
+          </>
+        ) : merge.estimate && !reading.running ? (
+          <>
+            {merge.status === 'failed' && <div className="rounded-md bg-warm-tint px-4 py-2 text-sm text-warm-ink">{t('papers.merge.failed')}</div>}
+            <div>
+              {t('papers.merge.estimate', { tokens: tokens(merge.estimate.tokens) })}
+              {', '}
+              {cost(merge.estimate)}
+            </div>
+            <Button type="button" disabled={busy} onClick={read}>
+              {t('papers.merge.run')}
+            </Button>
+          </>
+        ) : (
+          !reading.running && <div className="text-sm text-muted-foreground">{t('papers.done')}</div>
+        )
       ) : (
         <>
           <div className="text-sm text-muted-foreground">{t('papers.help')}</div>
           <div>
             {t('papers.estimate', { count: estimate.papers, tokens: tokens(estimate.tokens) })}
             {', '}
-            {estimate.cost === null ? t('papers.noPrice') : t('papers.cost', { cost: dollars(estimate.cost) })}
+            {cost(estimate)}
           </div>
+          {merge.estimate && (
+            <div>
+              {t('papers.merge.then', { tokens: tokens(merge.estimate.tokens) })}
+              {', '}
+              {cost(merge.estimate)}
+            </div>
+          )}
           {estimate.cut > 0 && <div className="text-sm text-muted-foreground">{t('papers.cutNote', { count: estimate.cut })}</div>}
           <Button type="button" disabled={busy || reading.running || reading.papers.some((p) => p.status === 'processing')} onClick={read}>
             {t('papers.read', { count: estimate.papers })}

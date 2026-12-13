@@ -743,7 +743,19 @@
         "unrecorded": "the reading recorded nothing"
       },
       "done": "Every paper is read.",
-      "settled": "The lessons have started: the papers are settled."
+      "settled": "The lessons have started: the papers are settled.",
+      "merge": {
+        "then": "then one merge of their concepts, about {{tokens}} tokens",
+        "estimate": "One merge of the papers' concepts, about {{tokens}} tokens",
+        "run": "Merge the concepts",
+        "running": "Merging the papers' concepts…",
+        "failed": "The last merge of the concepts failed.",
+        "done_one": "Every paper is read and merged into {{count}} concept.",
+        "done_other": "Every paper is read and merged into {{count}} concepts.",
+        "budget_one": "For every paper to be the case of a unit, the course needs about {{count}} unit with what it builds on, some {{hours}} hours.",
+        "budget_other": "For every paper to be the case of a unit, the course needs about {{count}} units with what they build on, some {{hours}} hours.",
+        "short": "The course's hours cannot hold a unit for every paper: raise them to about {{hours}}, or remove papers."
+      }
     },
     "scope": {
       "label": "Before the interview (optional)",
@@ -910,7 +922,8 @@
         "contribute": "Contribution search",
         "gist": "Gist board",
         "redraw": "Image redraw",
-        "papers": "Paper reading"
+        "papers": "Paper reading",
+        "merge": "Concept merge"
       }
     },
     "settings": {
