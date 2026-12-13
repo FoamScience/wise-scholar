@@ -686,12 +686,12 @@ async def _process_source(source_id: int, course_id: int, path: Path) -> None:
     try:
         parts = await asyncio.to_thread(sources.extract, path)
         cut = sources.sections(parts, path.name.split("-", 1)[-1])
-        source = db.finish_source(source_id, cut, None if cut else "no text could be read from the file")
+        source = db.finish_source(source_id, cut, None if cut else sources.NO_TEXT)
     except sources.Unreadable as e:
         source = db.finish_source(source_id, [], str(e))
     except Exception as e:
         log.warning("source %s failed: %s", source_id, e)
-        source = db.finish_source(source_id, [], "the file could not be read")
+        source = db.finish_source(source_id, [], sources.UNREADABLE)
     if source:
         hub.publish(course_id, {"type": "source.updated", "source": source})
 
