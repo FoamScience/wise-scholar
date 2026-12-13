@@ -1,6 +1,7 @@
-"""Whether a research course's papers share one theme: each paper's opening, embedded with the search model, is set
-against the center of the others, and a paper far below the rest is named so the learner can check it. Language
-alone does not set a paper apart: the model is multilingual. A warning only; nothing is removed."""
+"""Whether a research course's papers come from one field: each paper's opening, embedded with the search model, is
+set against the center of the others, and a paper far below the rest is named so the learner can check it. Only a
+paper from another field sits that far; an off-topic paper from the same field scores like the rest and is not
+named. Language alone does not set a paper apart: the model is multilingual. A warning only; nothing is removed."""
 import numpy as np
 
 from . import db, search
@@ -10,7 +11,7 @@ FEWEST = 3  # with two papers neither one is the odd one
 # A paper is off the theme when its cosine to the others' center is far below the course's median, both against
 # the spread of the scores (robust z) and outright, so a tight set does not flag a paper that is only a little apart.
 # Calibrated on 70 real papers with the real model: two planted off-theme texts at z -7.1 and -7.9, the lowest of
-# the Japanese and Chinese papers on the theme at z -3.2.
+# the Japanese and Chinese papers on the theme at z -3.2. Off-topic papers from the course's own field score z 0.1..0.3.
 FAR_Z = 5.0
 FAR_GAP = 0.2
 
@@ -28,7 +29,7 @@ def far(vectors: np.ndarray) -> list[int]:
 
 
 def off_theme(course: dict) -> list[int] | None:
-    """Ids of the course's read papers that look off the theme of the others; None when the search model is not
+    """Ids of the course's read papers that look like another field than the others; None when the search model is not
     installed, so nothing was checked."""
     if course["kind"] != "research":
         return []
