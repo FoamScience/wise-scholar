@@ -683,7 +683,9 @@
       "remove": "Remove {{name}}",
       "uploading": "Uploading…",
       "add": "Add a file",
-      "help": "A book, documentation or your notes. The tutor searches it and reads one section at a time."
+      "help": "A book, documentation or your notes. The tutor searches it and reads one section at a time.",
+      "offTheme": "off the theme?",
+      "offThemeNote": "Papers marked “off the theme?” read far from the others. Remove one if it does not belong here; keep it if it does."
     },
     "cast": {
       "quiz": "Quiz-cast",

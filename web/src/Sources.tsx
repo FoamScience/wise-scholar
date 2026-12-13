@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, failure } from './api'
@@ -13,11 +13,37 @@ export const SOURCE_TYPES =
 
 export type Source = { id: number; name: string; size: number; status: 'processing' | 'ready' | 'failed'; error: string | null; sections: number }
 
+/** A research course's read papers that look off the others' theme, checked again whenever that set changes; null
+ * until the check answers for this course, and when it fails or could not run, so there is no verdict then. */
+function useOffTheme(courseId: number, research: boolean, sources: Source[]): number[] | null {
+  const [answer, setAnswer] = useState<{ courseId: number; ids: number[] } | null>(null)
+  const ready = sources.filter((s) => s.status === 'ready').map((s) => s.id).join(',')
+  useEffect(() => {
+    if (!research) return
+    let current = true
+    api<number[] | null>(`/api/courses/${courseId}/sources/theme`).then(
+      (ids) => current && setAnswer(ids && { courseId, ids }),
+      () => current && setAnswer(null),
+    )
+    return () => {
+      current = false
+    }
+  }, [courseId, research, ready])
+  return research && answer?.courseId === courseId ? answer.ids : null
+}
+
 /** The learner's own files for a course; processed in the background, the tutor reads them a section at a time. */
-export function SourcesPanel(props: { courseId: number; sources: Source[]; onChange: Dispatch<SetStateAction<Source[]>>; onError: (m: string) => void }) {
+export function SourcesPanel(props: {
+  courseId: number
+  research: boolean
+  sources: Source[]
+  onChange: Dispatch<SetStateAction<Source[]>>
+  onError: (m: string) => void
+}) {
   const { t } = useTranslation()
   const input = useRef<HTMLInputElement | null>(null)
   const [busy, setBusy] = useState(false)
+  const offTheme = useOffTheme(props.courseId, props.research, props.sources) ?? []
 
   async function upload(files: File[]) {
     setBusy(true)
@@ -53,6 +79,7 @@ export function SourcesPanel(props: { courseId: number; sources: Source[]; onCha
           <span className="grow">
             {s.name} <span className="text-muted-foreground">({fileSize(s.size)})</span>
           </span>
+          {offTheme.includes(s.id) && <Badge className="h-auto rounded-sm bg-warm-tint px-2 py-0.5 text-sm text-warm">{t('sources.offTheme')}</Badge>}
           <Badge className={cn('h-auto rounded-sm px-2 py-0.5 text-sm', s.status === 'failed' ? 'bg-warm-tint text-warm' : 'bg-accent text-accent-foreground')}>
             {s.status === 'ready' ? t('sources.sections', { count: s.sections }) : s.status === 'failed' ? t('sources.failed') : t('sources.processing')}
           </Badge>
@@ -61,6 +88,11 @@ export function SourcesPanel(props: { courseId: number; sources: Source[]; onCha
           </Button>
         </div>
       ))}
+      {props.sources.some((s) => offTheme.includes(s.id)) && (
+        <div className="rounded-md bg-warm-tint px-3 py-2 text-sm text-warm-ink" role="status">
+          {t('sources.offThemeNote')}
+        </div>
+      )}
       <input
         ref={input}
         type="file"
