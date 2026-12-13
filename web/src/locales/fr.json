@@ -273,7 +273,8 @@
       "label": "Tableau manuscrit : {{title}}"
     },
     "cite": {
-      "notFromPapers": "Pas tiré de vos articles"
+      "notFromPapers": "Pas tiré de vos articles",
+      "formula": "Formule non affichée ici"
     },
     "block": {
       "outline": "Plan de l'unité",

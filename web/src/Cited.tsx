@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import Markdown, { Citations } from './Md'
 import { api } from './api'
+import { sectionParts } from './sectionText'
 import type { Block } from './course'
 
 type Cited = { sections?: Record<string, string>; background?: boolean }
@@ -55,7 +56,8 @@ export function ProseBlock({ block, label }: { block: Block; label: string }) {
   )
 }
 
-/** The cited section as the learner's file has it, its title alone while it loads. */
+/** The cited section as the learner's file has it, its title alone while it loads; formulas the extraction split
+ * into symbols are marked, not shown. */
 function SectionText({ shown, onClose }: { shown: Section; onClose: () => void }) {
   const { t } = useTranslation()
   return (
@@ -68,7 +70,15 @@ function SectionText({ shown, onClose }: { shown: Section; onClose: () => void }
           <div className="rounded-md bg-warm-tint px-4 py-3 text-warm-ink">{shown.error}</div>
         ) : (
           <div className="min-h-0 overflow-y-auto text-sm leading-relaxed whitespace-pre-wrap" dir="auto">
-            {shown.text}
+            {sectionParts(shown.text ?? '').map((part, i) =>
+              part === null ? (
+                <div key={i} className="my-2 text-muted-foreground italic">
+                  {t('cite.formula')}
+                </div>
+              ) : (
+                <span key={i}>{part}</span>
+              ),
+            )}
           </div>
         )}
         <DialogClose render={<Button className="self-end" />}>{t('common.done')}</DialogClose>

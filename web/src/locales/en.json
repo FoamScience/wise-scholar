@@ -265,7 +265,8 @@
       "label": "Handwritten board: {{title}}"
     },
     "cite": {
-      "notFromPapers": "Not from your papers"
+      "notFromPapers": "Not from your papers",
+      "formula": "Formula not shown here"
     },
     "block": {
       "outline": "Unit plan",
