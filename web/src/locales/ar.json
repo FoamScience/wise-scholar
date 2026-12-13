@@ -866,6 +866,7 @@
       "detailsHint": "مثلًا: مادة العلوم، السنة الثانية ثانوي",
       "hours": "مدة التدريس التقديرية للدورة كلها، بالساعات",
       "help": "يُبقي المعلّم الدورة ضمن هذه التفاصيل ويضبط حجم خريطة الدورة على هذه المدة.",
+      "papersFirst": "اقرأ أوراقك أعلاه وادمجها أولًا؛ تنطلق المقابلة منها.",
       "start": "ابدأ المقابلة",
       "summary": "نطاق الدورة",
       "planned_zero": "لا ساعات تدريس مخطَّطة",
@@ -1315,6 +1316,9 @@
     }
   },
   "server": {
+    "read and merge the papers first": "اقرأ الأوراق وادمجها أولًا",
+    "papers change only until the first lesson": "لا تتغيّر الأوراق إلا حتى الدرس الأول",
+    "read and merge every paper before the first lesson": "اقرأ كل الأوراق وادمجها قبل الدرس الأول",
     "a prepared course has no recap": "المقرر المُعَدّ ليس له حصيلة",
     "this course is not finished yet": "لم يكتمل هذا المقرر بعد",
     "nothing is left to go over": "لم يبقَ شيء لمراجعته",

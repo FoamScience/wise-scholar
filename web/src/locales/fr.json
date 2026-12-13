@@ -791,6 +791,7 @@
       "detailsHint": "Par exemple : cours de sciences, classe de première",
       "hours": "Durée d'enseignement estimée pour tout le cours, en heures",
       "help": "Le tuteur garde le cours dans ce cadre et dimensionne le plan du cours selon cette durée.",
+      "papersFirst": "Lisez et fusionnez d'abord vos articles ci-dessus ; l'entretien part d'eux.",
       "start": "Commencer l'entretien",
       "summary": "Cadre du cours",
       "planned_one": "{{count}} heure d'enseignement prévue",
@@ -1231,6 +1232,9 @@
     }
   },
   "server": {
+    "read and merge the papers first": "lisez et fusionnez d'abord les articles",
+    "papers change only until the first lesson": "les articles ne changent que jusqu'à la première leçon",
+    "read and merge every paper before the first lesson": "lisez et fusionnez tous les articles avant la première leçon",
     "a prepared course has no recap": "un cours préparé n'a pas de bilan",
     "this course is not finished yet": "ce cours n'est pas encore terminé",
     "nothing is left to go over": "il ne reste rien à reprendre",

@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, Response
 
 from .. import app as core
 from .. import db, handwork, hub, model_snapshot, models, speech
+from . import papers as paper_routes
 from ..app import CLIP_LIMIT, _add_photo, _handwork_block, _pending_photos, _profile, app, log
 
 
@@ -111,6 +112,7 @@ def delete_source(source_id: int) -> None:
     source = db.row("SELECT * FROM sources WHERE id = ?", source_id)
     if not source:
         raise HTTPException(404, "no such file")
+    paper_routes.require_open(db.course(source["course_id"]))
     db.delete_source(source_id)
     for path in (core.SOURCES / str(source["course_id"])).glob(f"{source_id}-*"):
         path.unlink(missing_ok=True)

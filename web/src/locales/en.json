@@ -766,6 +766,7 @@
       "detailsHint": "For example: science class, second year of high school",
       "hours": "Estimated teaching time for the whole course, in hours",
       "help": "The tutor keeps the course inside these details and sizes the course map to the time.",
+      "papersFirst": "Read and merge your papers above first; the interview starts from them.",
       "start": "Start the interview",
       "summary": "Course scope",
       "planned_one": "{{count}} hour of teaching planned",
