@@ -264,6 +264,9 @@
       "unreadable": "This board cannot be shown in this version of the app.",
       "label": "Handwritten board: {{title}}"
     },
+    "cite": {
+      "notFromPapers": "Not from your papers"
+    },
     "block": {
       "outline": "Unit plan",
       "prose": "Read",

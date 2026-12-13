@@ -296,6 +296,9 @@
       "unreadable": "لا يمكن عرض هذه السبورة في هذا الإصدار من التطبيق.",
       "label": "سبورة مكتوبة بخط اليد: {{title}}"
     },
+    "cite": {
+      "notFromPapers": "ليس من أوراقك البحثية"
+    },
     "block": {
       "outline": "خطة الوحدة",
       "prose": "للقراءة",
@@ -1425,6 +1428,7 @@
     "that value cannot be written to .env": "لا يمكن كتابة هذه القيمة في ‎.env",
     "that number is too small or not a whole number": "هذا العدد صغير جدًا أو ليس عددًا صحيحًا",
     "the agent must start with claude, opencode, agy or anthropic": "يجب أن يبدأ الوكيل بـ claude أو opencode أو agy أو anthropic",
+    "no such section": "لم يعد هذا القسم موجودًا",
     "no such contribution": "لا توجد هذه المساهمة",
     "unknown time zone": "منطقة زمنية غير معروفة",
     "not a browser push service": "ليست خدمة إشعارات متصفح",

@@ -19,6 +19,7 @@ import type { QuizData } from './Quiz'
 import { ReadingCard, VocabCheckCard } from './Language'
 import type { ReadingData } from './Language'
 import { PodcastCard } from './Podcast'
+import { ProseBlock } from './Cited'
 import { ModelCard } from './Model'
 import { blockKey, challengeLabel, pendingPhotos, solutionOf, starterOf } from './course'
 import { PlacementAreas } from './Areas'
@@ -809,9 +810,6 @@ function ShownCard(props: CardProps) {
         answered={(id) => (lesson.blocks.find((q) => q.id === id)?.data as QuizData | undefined)?.answer != null}
       />
     ) : (
-      <section key={b.id} id={`block-${b.id}`} className="block border-t border-border pt-6 first:border-t-0 first:pt-0">
-        <div className="mb-2 text-sm leading-snug font-medium text-ink-2">{lookup(`block.${blockKey(b)}`, b.kind)}</div>
-        <Markdown>{b.markdown}</Markdown>
-      </section>
+      <ProseBlock key={b.id} block={b} label={lookup(`block.${blockKey(b)}`, b.kind)} />
     )
 }

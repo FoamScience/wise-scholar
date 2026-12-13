@@ -1,4 +1,4 @@
-import { isValidElement, useMemo } from 'react'
+import { createContext, isValidElement, useContext, useMemo } from 'react'
 import type { ComponentProps, ComponentType, ReactNode } from 'react'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import Mermaid from './Mermaid'
@@ -29,9 +29,26 @@ function imageOrSafe(url: string): string {
   return url.startsWith('data:image/svg+xml;base64,') ? url : defaultUrlTransform(url)
 }
 
+/** The sections of the learner's files that a block cites, by id, with their titles, and how a chip opens one. */
+export const Citations = createContext<{ sections: Record<string, string>; open: (id: number) => void } | null>(null)
+
+// `[source](#source-12)` cites section 12 of the learner's files: a chip with its title that opens it (Cited.tsx).
+function Citation({ id, children }: { id: string; children: ReactNode }) {
+  const cited = useContext(Citations)
+  const title = cited?.sections[id]
+  if (!cited || title === undefined) return <>{children}</>
+  return (
+    <button type="button" className="citation" dir="auto" onClick={() => cited.open(Number(id))}>
+      {title}
+    </button>
+  )
+}
+
 // `[term](#part-id)` names a part of a figure in the lesson: the term and the part light up together (see parts.ts).
 function Link(props: ComponentProps<'a'>) {
   const { href, children, node: _, ...rest } = props as ComponentProps<'a'> & { node?: unknown }
+  const source = href?.match(/^#source-([1-9]\d*)$/)?.[1]
+  if (source) return <Citation id={source}>{children}</Citation>
   const point = href?.match(/^#plot-(\d+)-x=(-?[\d.]+(?:e[-+]?\d+)?)$/i)
   if (point)
     return (

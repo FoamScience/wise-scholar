@@ -317,6 +317,13 @@ def _progress(lesson: dict) -> str:
     return state
 
 
+# how the [known] line names a course's files, by course kind; prompts/lesson.md quotes the research one
+MATERIALS_LINE = {
+    "topic": "Materials the learner gave for this course, to plan and teach from",
+    "research": "The learner's papers this course is built from, to teach from and cite",
+}
+
+
 def _time_line(lesson: dict) -> str | None:
     if budget := plan_tools.map_budget(lesson):
         minutes, measured = plan_tools.unit_minutes(lesson)
@@ -345,7 +352,7 @@ def _known_lines(lesson: dict) -> list[str]:
     given = [f for f in db.sources(lesson["course_id"]) if f["status"] != "failed"][:SOURCE_LIMITS[lesson["course_kind"]][0]]
     if given:
         known.append(
-            "[known] (this course) Materials the learner gave for this course, to plan and teach from: "
+            f"[known] (this course) {MATERIALS_LINE[lesson['course_kind']]}: "
             + ", ".join(f"{_plain(f['name'])} ({f['sections']} sections)" if f["status"] == "ready" else f"{_plain(f['name'])} (still being read)" for f in given)
         )
     if lesson["details"]:

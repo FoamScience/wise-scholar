@@ -1,10 +1,17 @@
+import asyncio
 import os
+import re
 import tempfile
 from pathlib import Path
 
+import pytest
+from fastapi import HTTPException
+
 os.environ.setdefault("WISE_SCHOLAR_DB", os.path.join(tempfile.mkdtemp(), "test.db"))
 
-from wise_scholar import db, search, sources  # noqa: E402
+from wise_scholar import app, db, search, sources  # noqa: E402
+from wise_scholar.routes import blocks as blocks_routes  # noqa: E402
+from wise_scholar.tools import lesson_flow as flow_tools  # noqa: E402
 
 
 def test_files_become_searchable_sections_read_one_at_a_time(tmp_path: Path):
@@ -97,3 +104,54 @@ def test_without_model2vec_a_search_goes_by_words_and_vectors_come_once_it_is_in
     monkeypatch.setattr(search, "available", lambda: True)
     assert search.search(course["id"], "shell electrons", 3)[0]["kind"] == "chat"
     assert db.row("SELECT vector FROM passages WHERE course_id = ?", course["id"])["vector"] is not None
+
+
+def test_lesson_text_cites_paper_sections_of_its_own_course_only():
+    who = db.conn.execute("INSERT INTO profiles (name) VALUES ('Citer')").lastrowid
+    course = db.create_course("Wetting", who, "research")["id"]
+    paper = db.add_source(course, "contact_angle.pdf", 10)
+    db.finish_source(paper["id"], [("contact_angle.pdf · Results", "Der Kontaktwinkel sinkt mit der Rauheit.")])
+    section = db.row("SELECT id FROM source_sections WHERE source_id = ?", paper["id"])["id"]
+    other = db.create_course("Elsewhere", who, "research")["id"]
+    db.finish_source(db.add_source(other, "foreign.pdf", 1)["id"], [("foreign.pdf · Intro", "Not this course.")])
+    foreign = db.row("SELECT s.id FROM source_sections s JOIN sources src ON src.id = s.source_id WHERE src.course_id = ?", other)["id"]
+    lesson = db.create_lesson(course, "Roughness", "lesson", None)
+
+    for unknown in (foreign, 999_999):
+        refused = asyncio.run(flow_tools.add_block(lesson, "prose", f"Roughness matters [source](#source-{unknown})."))
+        assert refused.startswith("refused") and str(unknown) in refused
+    for miswritten in (f"[source](#source-0{section})", f"[the paper](#source-{section})"):
+        assert asyncio.run(flow_tools.add_block(lesson, "prose", f"Roughness matters {miswritten}.")).startswith("refused: write a citation")
+    assert db.blocks(lesson) == []
+
+    assert asyncio.run(flow_tools.add_block(lesson, "prose", f"> Der Kontaktwinkel sinkt. [source](#source-{section})\n>\n> The angle drops.")) == "shown"
+    assert asyncio.run(flow_tools.add_block(lesson, "prose", f"Roughness lowers it [source][paper].\n\n[paper]: #source-{section}")) == "shown"
+    assert asyncio.run(flow_tools.add_block(lesson, "prose", "Surface tension pulls a drop round.")) == "shown"
+    unlinked = (
+        "Write `[source](#source-999999)` or \\[source](#source-999999), $x [source](#source-999999)$ and "
+        "$$\\theta [source](#source-999999)$$.\n\n```\n[source](#source-999999)\n```"
+    )
+    assert asyncio.run(flow_tools.add_block(lesson, "example", unlinked)) == "shown"
+    cited, by_reference, background, code = db.blocks(lesson)
+    assert cited["data"] == by_reference["data"] == {"sections": {str(section): "contact_angle.pdf · Results"}}
+    assert background["data"] == code["data"] == {"background": True}
+
+    shown = blocks_routes.read_section(cited["id"], section)
+    assert shown == {"title": "contact_angle.pdf · Results", "text": "Der Kontaktwinkel sinkt mit der Rauheit."}
+    for block_id, section_id in ((background["id"], section), (cited["id"], foreign)):
+        with pytest.raises(HTTPException) as no:
+            blocks_routes.read_section(block_id, section_id)
+        assert no.value.status_code == 404
+    db.conn.execute("UPDATE sources SET course_id = ? WHERE id = ?", (other, paper["id"]))
+    with pytest.raises(HTTPException):
+        blocks_routes.read_section(cited["id"], section)
+
+    plain = db.create_lesson(db.create_course("Fluids", who)["id"], "Drops", "lesson", None)
+    assert asyncio.run(flow_tools.add_block(plain, "prose", "Plain.")) == "shown"
+    assert db.blocks(plain)[0]["data"] is None
+
+
+def test_the_lesson_prompt_quotes_the_line_that_names_a_research_course():
+    prompt = (Path(app.__file__).parent / "prompts" / "lesson.md").read_text()
+    quoted = re.search(r'When a `\[known\]` line begins "([^"]+)"', prompt)
+    assert quoted and app.MATERIALS_LINE["research"].startswith(quoted[1])
