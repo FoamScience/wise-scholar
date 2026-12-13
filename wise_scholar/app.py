@@ -26,7 +26,9 @@ from .playbooks import PLAYBOOKS, describe
 
 WEB_DIST = db.ROOT / "web" / "dist"
 CLIP_LIMIT = 25 * 1024 * 1024
-SOURCES_PER_COURSE = 20
+# files a course holds and their bytes in all, by kind: a research course is built from the learner's papers on one
+# theme, more of them than a topic's materials
+SOURCE_LIMITS = {"topic": (20, 200 * 1024 * 1024), "research": (30, 600 * 1024 * 1024)}
 # Tutor turns: how many run at once, and how many may start in an hour, across all lessons.
 TURN_SLOTS = int(os.environ.get("WISE_SCHOLAR_TURNS", "2"))
 TURNS_PER_HOUR = int(os.environ.get("WISE_SCHOLAR_TURNS_PER_HOUR", "200"))
@@ -340,7 +342,8 @@ def _known_lines(lesson: dict) -> list[str]:
     ]
     if areas := db.placement_areas(lesson["course_id"]):
         known.append("[known] (this course) Placement check, by area: " + _untrusted(_areas_line(areas)))
-    if given := [f for f in db.sources(lesson["course_id"]) if f["status"] != "failed"][:SOURCES_PER_COURSE]:
+    given = [f for f in db.sources(lesson["course_id"]) if f["status"] != "failed"][:SOURCE_LIMITS[lesson["course_kind"]][0]]
+    if given:
         known.append(
             "[known] (this course) Materials the learner gave for this course, to plan and teach from: "
             + ", ".join(f"{_plain(f['name'])} ({f['sections']} sections)" if f["status"] == "ready" else f"{_plain(f['name'])} (still being read)" for f in given)

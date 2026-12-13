@@ -88,11 +88,14 @@ export function Home({ profile, teacher }: { profile: number; teacher: boolean }
   const { t } = useTranslation()
   const [courses, setCourses] = useState<Course[]>([])
   const [topic, setTopic] = useState('')
+  const [kind, setKind] = useState<Course['kind']>('topic')
+  const research = kind === 'research'
   const [materials, setMaterials] = useState<File[]>([])
   const [url, setUrl] = useState('')
   const [starting, setStarting] = useState('')
   const picker = useRef<HTMLInputElement | null>(null)
   const bundlePicker = useRef<HTMLInputElement | null>(null)
+  const materialsPanel = useRef<HTMLDetailsElement | null>(null)
   const [error, setError] = useState('')
   const placeholder = useSuggestedPlaceholder(profile, !teacher, topic !== '', t('home.topicPlaceholder'))
 
@@ -108,7 +111,7 @@ export function Home({ profile, teacher }: { profile: number; teacher: boolean }
     e.preventDefault()
     setError('')
     try {
-      const course = await api<Course>('/api/courses', { topic, profile_id: profile })
+      const course = await api<Course>('/api/courses', { topic, profile_id: profile, kind })
       // Materials go in before the interview, so its first turn already knows them.
       for (const file of materials) {
         setStarting(t('home.adding', { name: file.name }))
@@ -184,20 +187,33 @@ export function Home({ profile, teacher }: { profile: number; teacher: boolean }
 
   const form = (
       <form className={cn('flex max-w-(--measure) flex-col gap-3', !teacher && 'rounded-lg border border-border p-6')} onSubmit={start}>
-        <Label htmlFor="topic" className="text-lg leading-snug">{t('home.topicLabel')}</Label>
+        {!teacher && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant={research ? 'outline' : 'default'} aria-pressed={!research} onClick={() => setKind('topic')}>
+              {t('home.kindTopic')}
+            </Button>
+            <Button type="button" variant={research ? 'default' : 'outline'} aria-pressed={research} onClick={() => {
+                setKind('research')
+                materialsPanel.current!.open = true
+              }}>
+              {t('home.kindResearch')}
+            </Button>
+          </div>
+        )}
+        <Label htmlFor="topic" className="text-lg leading-snug">{research ? t('home.researchLabel') : t('home.topicLabel')}</Label>
         <div className="flex gap-2">
           <Input
             id="topic"
             className="h-12 min-w-0 grow placeholder-shown:text-ellipsis" dir="auto"
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
-            placeholder={placeholder}
+            placeholder={research ? t('home.researchPlaceholder') : placeholder}
           />
           <Button type="submit" className="h-12" disabled={!topic.trim() || starting !== ''}>
             {starting ? t('home.starting') : t('common.start')}
           </Button>
         </div>
-        <div className="text-sm text-muted-foreground">{t('home.topicHelp')}</div>
+        <div className="text-sm text-muted-foreground">{research ? t('home.researchHelp') : t('home.topicHelp')}</div>
         <div className="flex flex-wrap items-center gap-x-4 border-t border-border pt-2">
           <Button type="button" variant="ghost" className="-ms-3 px-3 text-ink-2" disabled={starting !== ''} title={t('home.importHelp')} onClick={() => bundlePicker.current?.click()}>
             {t('home.import')}
@@ -213,7 +229,7 @@ export function Home({ profile, teacher }: { profile: number; teacher: boolean }
               if (file) importBundle(file)
             }}
           />
-          <details className="open:basis-full">
+          <details ref={materialsPanel} className="open:basis-full">
             <summary className="-ms-3 flex h-11 w-fit cursor-pointer list-none items-center rounded-md border border-transparent px-3 font-medium text-ink-2 hover:bg-muted hover:text-foreground [&::-webkit-details-marker]:hidden">{t('home.materials')}</summary>
             <div className="flex flex-col gap-3">
               <div className="text-sm text-muted-foreground">{t('home.materialsHelp')}</div>

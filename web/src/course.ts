@@ -8,6 +8,7 @@ export type Course = {
   level: string | null
   archived: number
   mode: 'learner' | 'teacher' | 'replay'
+  kind: 'topic' | 'research'
   cover: number
   cover_alt: string | null
   finished?: string | null

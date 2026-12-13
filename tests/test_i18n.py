@@ -17,7 +17,7 @@ LOCALES = {code: json.loads((ROOT / "web/src/locales" / f"{code}.json").read_tex
 
 def learner_errors() -> set[str]:
     """The details a learner can trigger: the text of every 409, 413 and 422 the app raises, and the hint blockers.
-    A detail held in a variable is one of the hint blockers; 404s and 503s are programming or service faults."""
+    A detail held in a variable is one of the hint blockers or a full course; 404s and 503s are programming or service faults."""
     found = set()
     for module in (app, *ROUTES):
         path = Path(module.__file__)
@@ -30,12 +30,13 @@ def learner_errors() -> set[str]:
             found.add(eval(compile(ast.Expression(detail), path.name, "eval"), vars(module)))
     closed = {**challenge.new(), "solved": True}
     used_up = {**challenge.new(), "hints": ["h"] * challenge.MAX_HINTS}
-    return found | {challenge.hint_blocker(closed), challenge.hint_blocker(used_up)}
+    full = {detail for limits in app.SOURCE_LIMITS.values() for detail in courses.room_full(*limits)}
+    return found | full | {challenge.hint_blocker(closed), challenge.hint_blocker(used_up)}
 
 
 def test_every_learner_facing_server_error_is_translated():
     errors = learner_errors()
-    assert "already answered" in errors and f"a course holds at most {app.SOURCES_PER_COURSE} files" in errors
+    assert "already answered" in errors and "a course holds at most 20 files" in errors
     for code in ("fr", "ar"):
         assert errors - set(LOCALES[code]["server"]) == set()
 

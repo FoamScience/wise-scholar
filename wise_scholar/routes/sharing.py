@@ -15,11 +15,17 @@ from ..tools import lesson_flow as flow_tools, side_turns as side_tools
 from ..app import LOCALE_NAMES, _course, _cut, _lesson, _lesson_view, _now, _profile, _turns, _untrusted, app, log
 
 
+def _require_publishable(course: dict | None) -> None:
+    if not course:
+        raise HTTPException(404, "no such course")
+    if course["kind"] == "research":
+        raise HTTPException(409, "a course from research papers is not published: it holds the text of papers others wrote")
+
+
 @app.get("/api/courses/{course_id}/publish")
 def publish_preview(course_id: int) -> dict:
     """What a new version would carry, for the author to check before publishing."""
-    if not db.course(course_id):
-        raise HTTPException(404, "no such course")
+    _require_publishable(db.course(course_id))
     return bundle.preview(course_id)
 
 
@@ -40,8 +46,7 @@ _upgrading: dict[int, threading.Lock] = {}
 def publish_version(course_id: int, body: Publish) -> dict:
     """Freeze the course as its next version, a bundle anyone can import."""
     course = db.course(course_id)
-    if not course:
-        raise HTTPException(404, "no such course")
+    _require_publishable(course)
     turn = _publishing.setdefault(course_id, threading.Lock())
     # one that waited for another publish of the course, as a second click does, gives that one's version when it would
     # be the same again
@@ -145,8 +150,7 @@ def publish_check(course_id: int) -> dict:
 @app.post("/api/courses/{course_id}/check")
 async def start_publish_check(course_id: int) -> dict:
     """Have the tutor read the version for the author's name, places, paths and personal context, and propose edits."""
-    if not db.course(course_id):
-        raise HTTPException(404, "no such course")
+    _require_publishable(db.course(course_id))
     if course_id in _checks:
         raise HTTPException(409, "this course is already being checked")
     if not bundle.publishable(course_id):
