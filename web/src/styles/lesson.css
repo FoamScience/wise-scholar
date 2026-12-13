@@ -119,6 +119,29 @@ svg .label {
   background: var(--color-accent-tint);
 }
 
+/* a cited section of the learner's files, as a chip in the running text that opens it (Cited.tsx) */
+.citation {
+  display: inline-flex;
+  max-width: 100%;
+  margin-inline: 0.15em;
+  padding: 0 0.5em;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-accent-tint);
+  font-size: 0.8em;
+  line-height: 1.6;
+  vertical-align: 0.1em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.citation:hover,
+.citation:focus-visible {
+  border-color: var(--color-accent);
+}
+
 /* a board's parts, reachable by keyboard only: the focused one is ringed on the board (inkPlayer.ts) */
 .ink-part:focus-visible {
   outline: 2px solid var(--color-accent);

@@ -1,7 +1,29 @@
+import re
 from typing import Literal
+
+from markdown_it import MarkdownIt
+from mdit_py_plugins.dollarmath import dollarmath_plugin
 
 from .. import db
 from ..tutor import _show, mcp, prepared, pretest_blocker, shown_twice_error
+
+# `[source](#source-12)` in lesson text: section 12 of the learner's files (web/src/Md.tsx)
+_CITATION = re.compile(r"#source-([1-9]\d*)")
+# read as the lesson area reads it (web/src/markdown.ts: gfm and math), so a link here is a link there
+_MARKDOWN = MarkdownIt("commonmark").enable(["table", "strikethrough"]).use(dollarmath_plugin, allow_space=True, allow_digits=True, double_inline=True)
+
+
+def _citations(markdown: str) -> list[tuple[str, str]]:
+    """The label and target of every link to `#source-…` in the text: none in code, math or escaped brackets."""
+    found, label, target = [], "", ""
+    for token in (child for block in _MARKDOWN.parse(markdown) for child in block.children or []):
+        if token.type == "link_open":
+            label, target = "", str(token.attrGet("href"))
+        elif token.type == "link_close" and target.startswith("#source-"):
+            found.append((label, target))
+        elif token.type != "link_close":
+            label += token.content
+    return found
 
 
 @mcp.tool()
@@ -9,15 +31,25 @@ async def add_block(lesson_id: int, kind: Literal["prose", "example"], markdown:
     """Append a block to the lesson area of the learner's screen.
 
     markdown may hold LaTeX math in $...$ and $$...$$. prose: explanation the learner reads. example: a worked example.
-    Anything the learner should work out themselves goes through pose_challenge instead.
-    Take lesson_id from the [state] line of the turn.
+    `[source](#source-ID)` cites a section of the learner's files by the id search_sources gave; the learner sees
+    it as a chip that opens the section. Anything the learner should work out themselves goes through pose_challenge
+    instead. Take lesson_id from the [state] line of the turn.
     """
     lesson = db.lesson(lesson_id)
     if not lesson:
         return f"error: no lesson with id {lesson_id}"
     if problem := pretest_blocker(lesson):
         return f"refused: {problem}"
-    _show(lesson, db.add_block(lesson_id, kind, markdown))
+    cited = {}
+    for label, target in _citations(markdown):
+        if label != "source" or not (found := _CITATION.fullmatch(target)):
+            return f"refused: write a citation as [source](#source-ID) with the section id search_sources gave, not [{label}]({target})"
+        section = db.source_section(int(found[1]))
+        if not section or section["course_id"] != lesson["course_id"]:
+            return f"refused: no section {found[1]} in this course's files; cite only ids that search_sources gave"
+        cited[found[1]] = section["title"]
+    data = {"sections": cited} if cited else {"background": True} if lesson["course_kind"] == "research" else None
+    _show(lesson, db.add_block(lesson_id, kind, markdown, data))
     return "shown"
 
 

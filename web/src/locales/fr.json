@@ -272,6 +272,9 @@
       "unreadable": "Ce tableau ne peut pas être affiché dans cette version de l’application.",
       "label": "Tableau manuscrit : {{title}}"
     },
+    "cite": {
+      "notFromPapers": "Pas tiré de vos articles"
+    },
     "block": {
       "outline": "Plan de l'unité",
       "prose": "À lire",
@@ -1341,6 +1344,7 @@
     "that value cannot be written to .env": "cette valeur ne peut pas être écrite dans .env",
     "that number is too small or not a whole number": "ce nombre est trop petit ou n'est pas entier",
     "the agent must start with claude, opencode, agy or anthropic": "l'agent doit commencer par claude, opencode, agy ou anthropic",
+    "no such section": "cette section n'existe plus",
     "no such contribution": "cette contribution n'existe pas",
     "unknown time zone": "fuseau horaire inconnu",
     "not a browser push service": "ce n'est pas un service de notification de navigateur",

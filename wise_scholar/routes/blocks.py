@@ -282,6 +282,16 @@ def get_photo(block_id: int, name: str) -> FileResponse:
     return FileResponse(found, media_type="image/jpeg")
 
 
+@app.get("/api/blocks/{block_id}/sections/{section_id}")
+def read_section(block_id: int, section_id: int) -> dict:
+    """A section of the learner's file that a lesson block cites, as the block's chip opens it."""
+    block = db.block(block_id)
+    section = block and str(section_id) in ((block["data"] or {}).get("sections") or {}) and db.source_section(section_id)
+    if not section or section["course_id"] != _lesson(block["lesson_id"])["course_id"]:
+        raise HTTPException(404, "no such section")
+    return {"title": section["title"], "text": section["text"]}
+
+
 class Reading(BaseModel):
     text: str = Field(min_length=1, max_length=20000)
 

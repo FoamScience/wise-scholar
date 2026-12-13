@@ -179,3 +179,18 @@ test('an emphasised quote keeps the space after it, math inside or not', () => {
   assert.ok(render('*"Grows like $r^2$"* forgets').endsWith('&quot;</em> forgets</p>'))
   assert.ok(render('*"Grows like r"* forgets').endsWith('&quot;</em> forgets</p>'))
 })
+
+test('a citation of a section the block cites is a chip with its title, any other stays its text', async () => {
+  const { Citations } = await import('../src/Md.tsx')
+  const { ProseBlock } = await import('../src/Cited.tsx')
+  const cited = { sections: { '12': 'contact_angle.pdf · Results' }, open: () => {} }
+  const html = renderToStaticMarkup(
+    createElement(Citations.Provider, { value: cited }, createElement(Markdown, null, 'Rough walls pin the drop [source](#source-12), not [source](#source-99).')),
+  )
+  assert.match(html, /<button type="button" class="citation" dir="auto">contact_angle.pdf · Results<\/button>, not source\./)
+  assert.equal(renderToStaticMarkup(createElement(Markdown, null, 'See [source](#source-12).')), renderToStaticMarkup(createElement(Markdown, null, 'See source.')))
+
+  const block = { id: 1, lesson_id: 1, kind: 'prose', markdown: 'Surface tension pulls a drop round.', created: '', position: 1 }
+  assert.ok(renderToStaticMarkup(createElement(ProseBlock, { block: { ...block, data: { background: true } }, label: 'Read' })).includes('Not from your papers'))
+  assert.ok(!renderToStaticMarkup(createElement(ProseBlock, { block: { ...block, data: { sections: cited.sections } }, label: 'Read' })).includes('Not from your papers'))
+})
