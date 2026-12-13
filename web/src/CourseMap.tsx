@@ -120,7 +120,9 @@ export function SideMenu(props: {
         )}
         <PracticeSetting course={course} running={props.running} onPractice={props.onPractice} />
         {course.cleaned && <div className={SMALL}>{t('map.cleaned', { date: day(course.cleaned) })}</div>}
-        {course.concepts.length > 0 && <SourcesPanel courseId={course.id} sources={props.sources} onChange={props.onSources} onError={props.onError} />}
+        {(course.concepts.length > 0 || course.kind === 'research') && (
+          <SourcesPanel courseId={course.id} research={course.kind === 'research'} sources={props.sources} onChange={props.onSources} onError={props.onError} />
+        )}
       </div>
     </details>
   )

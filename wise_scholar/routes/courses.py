@@ -16,7 +16,7 @@ from typing import Literal
 from urllib.parse import unquote
 
 from .. import app as core
-from .. import db, egress, handwork, hub, models, resources, sandbox, search, sources, vault
+from .. import coherence, db, egress, handwork, hub, models, resources, sandbox, search, sources, vault
 from ..tools import course_plan as plan_tools, practice as practice_tools
 from ..app import SOURCE_LIMITS, Decision, SITTING_GAP, _areas_line, _course, _due, _lesson, _lesson_view, _map_outline, _playbook_line, _profile, _queue_claims, _turns, _untrusted, _warmed, app, log
 
@@ -537,6 +537,12 @@ def _parts(snippet: str) -> list[tuple[str, bool]]:
 def list_sources(course_id: int) -> list[dict]:
     _course(course_id)
     return db.sources(course_id)
+
+
+@app.get("/api/courses/{course_id}/sources/theme")
+def off_theme_sources(course_id: int) -> list[int] | None:
+    """The papers of a research course that look off the theme of the others; the learner removes or keeps them."""
+    return coherence.off_theme(_course(course_id))
 
 
 def room_full(files: int, total: int) -> tuple[str, str]:

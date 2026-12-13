@@ -702,7 +702,9 @@
       "remove": "Retirer {{name}}",
       "uploading": "Envoi…",
       "add": "Ajouter un fichier",
-      "help": "Un livre, une documentation ou vos notes. Le tuteur y cherche et lit une section à la fois."
+      "help": "Un livre, une documentation ou vos notes. Le tuteur y cherche et lit une section à la fois.",
+      "offTheme": "hors thème ?",
+      "offThemeNote": "Les articles marqués « hors thème ? » s'éloignent des autres. Retirez-en un s'il n'a pas sa place ici ; gardez-le sinon."
     },
     "cast": {
       "quiz": "Podcast-quiz",
