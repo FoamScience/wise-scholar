@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OPENCODE_PORT = int(os.environ.get("WISE_SCHOLAR_OPENCODE_PORT", "8322"))
 BASE = f"http://127.0.0.1:{OPENCODE_PORT}"
 MCP_PREFIX = "scholar_"
+TOKENLESS = True  # tool calls carry no turn token, so a lesson runs one turn of a kind at a time
 # opencode serve answers anyone who reaches its port; a password known only to this process keeps it ours. The
 # user name is fixed by opencode.
 AUTH = ("opencode", secrets.token_urlsafe(24))

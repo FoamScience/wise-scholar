@@ -54,6 +54,7 @@ def test_turns_wait_for_their_hourly_budget_and_tool_calls_are_capped_per_minute
     assert application._allowance(clock, 2, 3600) == 0 and application._allowance(clock, 2, 3600) == 0
     assert 3599 < application._allowance(clock, 2, 3600) <= 3600  # the third waits for the first to fall out
     assert 3599 < application._allowance(clock, 2, 3600) <= 3600 * 2
+    assert 7199 < application._allowance(clock, 2, 3600) <= 3600 * 2  # the fifth waits for the third, still waiting
     monkeypatch.setattr(application, "MCP_CALLS_PER_MINUTE", 1)
     application._mcp_clock.clear()
     client.post("/mcp", json={}, headers=backends.MCP_HEADERS)

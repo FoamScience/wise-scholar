@@ -94,11 +94,12 @@ def test_each_paper_is_read_by_its_own_haiku_turn_after_the_learner_confirms_its
     one = paper(course, "a.pdf", [("a.pdf · page 1", "Drops on rough walls. " * 200), ("a.pdf · page 2", "We model pinning.")])
     two = paper(course, "b.pdf", [("b.pdf · page 1", "Wenzel and Cassie states. " * 100)])
     asyncio.run(_read(course, [one, two]))
-    first, recorded, second, _ = reader
-    assert first.startswith(f"[state] course_id={course} source_id={one}") and "[paper] a.pdf" in first
-    assert f"[section {section_ids(one)[0]}] a.pdf · page 1" in first and "b.pdf" not in first
+    prompts = [s for s in reader if s.startswith("[state]")]
+    first = next(s for s in prompts if s.startswith(f"[state] course_id={course} source_id={one}"))
+    assert "[paper] a.pdf" in first and f"[section {section_ids(one)[0]}] a.pdf · page 1" in first and "b.pdf" not in first
     assert "[language] Write concept names and gists in English" in first
-    assert recorded.startswith("recorded 2 concepts") and f"source_id={two}" in second
+    assert any(s.startswith(f"[state] course_id={course} source_id={two}") for s in prompts)
+    assert [s for s in reader if not s.startswith("[state]")] == ["recorded 2 concepts; end the turn"] * 2
 
     concepts = db.paper_concepts(course)
     assert {(c["source_id"], c["name"], c["role"]) for c in concepts} == {
@@ -133,6 +134,54 @@ def test_only_the_papers_added_since_are_read_again_and_a_removed_paper_takes_it
     assert {c["source_id"] for c in db.paper_concepts(course)} == {one, three}
     with pytest.raises(HTTPException, match="every paper is read already"):
         asyncio.run(paper_routes.read_papers(course, paper_routes.Confirm(papers=[])))
+
+
+def test_papers_are_read_five_at_a_time_each_turn_recording_its_own(course, reader, monkeypatch):
+    monkeypatch.setattr(app, "_turn_slots", asyncio.Semaphore(10))
+    reading, most = set(), [0]
+    run_turn = app.backend.run_turn
+
+    async def counted(prompt, session_id, resume, name, cwd, phase, token):
+        if phase == "papers":
+            reading.add(token)
+            most[0] = max(most[0], len(reading))
+            await asyncio.sleep(0.01)
+        try:
+            async for event in run_turn(prompt, session_id, resume, name, cwd, phase, token):
+                yield event
+        finally:
+            reading.discard(token)
+
+    monkeypatch.setattr(app.backend, "run_turn", counted)
+    papers = [paper(course, f"{n}.pdf", [(f"{n}.pdf · page 1", "Drops.")]) for n in range(7)]
+    asyncio.run(_read(course, papers))
+    assert most[0] == paper_routes.PAPERS_AT_ONCE
+    assert [(p["status"], p["concepts"]) for p in paper_routes.list_papers(course)["papers"]] == [("read", 2)] * 7
+    assert {(c["source_id"], c["name"]) for c in db.paper_concepts(course) if c["role"] == "contribution"} == {(p, f"Pinning model {p}") for p in papers}
+    assert not side_tools.paper_jobs and not any(isinstance(k, tuple) and k[0] == "papers" for k in tutor.turns)
+
+
+def test_a_backend_whose_calls_carry_no_turn_token_reads_one_paper_at_a_time(course, reader, monkeypatch):
+    monkeypatch.setattr(app, "_turn_slots", asyncio.Semaphore(10))
+    reading, most = set(), [0]
+    run_turn = app.backend.run_turn
+
+    async def counted(prompt, session_id, resume, name, cwd, phase, token):
+        if phase == "papers":
+            reading.add(token)
+            most[0] = max(most[0], len(reading))
+            await asyncio.sleep(0.01)
+        try:
+            async for event in run_turn(prompt, session_id, resume, name, cwd, phase, token):
+                yield event
+        finally:
+            reading.discard(token)
+
+    monkeypatch.setattr(app, "backend", SimpleNamespace(run_turn=counted, TOKENLESS=True))
+    papers = [paper(course, f"{n}.pdf", [(f"{n}.pdf · page 1", "Drops.")]) for n in range(3)]
+    asyncio.run(_read(course, papers))
+    assert most[0] == 1
+    assert [p["status"] for p in paper_routes.list_papers(course)["papers"]] == ["read"] * 3
 
 
 def test_papers_turns_run_on_haiku_and_only_they_call_record_paper():
@@ -222,7 +271,7 @@ def test_a_paper_longer_than_one_reading_is_read_in_part_and_the_learner_told(co
     seen = []
     one_turn(monkeypatch, records=True, ok=True, seen=seen)
     asyncio.run(_read(course, [long, short]))
-    first, second = seen
+    first, second = sorted(seen, key=lambda prompt: f"source_id={long}" not in prompt)
     kept, left = section_ids(long)
     assert f"[section {kept}]" in first and f"[section {left}]" not in first and "bbbb" not in first
     assert first.endswith("\n[not read] the sections after these: the paper is longer than one reading holds")
@@ -254,6 +303,7 @@ def test_a_paper_is_cut_so_no_request_of_its_turn_reaches_the_long_prompt_price(
     seen = []
     one_turn(monkeypatch, records=True, ok=True, seen=seen)
     asyncio.run(_read(course, [wide, prose]))
+    seen.sort(key=lambda prompt: f"source_id={wide}" not in prompt)
     first, second = ([line for line in prompt.splitlines() if line.startswith("[section ")] for prompt in seen)
     assert len(first) == 26 and seen[0].endswith("[not read] the sections after these: the paper is longer than one reading holds")
     assert len(second) == 100 and "[not read]" not in seen[1]
@@ -317,7 +367,7 @@ def test_record_paper_takes_only_sections_of_the_paper_being_read(course):
         return await side_tools.record_paper(course, source_id, concepts)
 
     assert asyncio.run(record(one, [good])) == f"error: paper {one} is not the one this turn reads"
-    side_tools.paper_jobs[course] = {"source_id": one, "done": False}
+    side_tools.paper_jobs[(course, one)] = {"done": False}
     try:
         assert asyncio.run(record(two, [good])) == f"error: paper {two} is not the one this turn reads"
         other = good.model_copy(update={"sections": section_ids(two)})
@@ -330,4 +380,4 @@ def test_record_paper_takes_only_sections_of_the_paper_being_read(course):
         assert asyncio.run(record(one, [good, good.model_copy(update={"name": "Roughness", "role": "contribution"})])) == "recorded 2 concepts; end the turn"
         assert [c["name"] for c in db.paper_concepts(course)] == ["Contact angle", "Roughness"]
     finally:
-        side_tools.paper_jobs.pop(course, None)
+        side_tools.paper_jobs.pop((course, one), None)
