@@ -99,11 +99,11 @@ app.router.routes.extend(mcp_app.routes)
 
 def _allowance(clock: deque[float], limit: int, seconds: float) -> float:
     """Records one more event in the rolling window and returns how long to wait first: 0 when the window has room,
-    else the time until its oldest event falls out."""
+    else the time until enough of the events before it fall out, those still waiting included."""
     now = time.monotonic()
     while clock and clock[0] < now - seconds:
         clock.popleft()
-    wait = max(0.0, clock[0] + seconds - now) if len(clock) >= limit else 0.0
+    wait = max(0.0, clock[-limit] + seconds - now) if len(clock) >= limit else 0.0
     clock.append(now + wait)
     return wait
 
@@ -782,7 +782,7 @@ async def _side_turn(lesson: dict, prompt: str, kind: str, what: str, in_call: b
     """A background turn's last event. in_call: a turn that a tool call of a running turn waits on, which takes no
     turn slot of its own, since the turn it serves holds one, and waits for no allowance; its caller checks that."""
     token = secrets.token_urlsafe(16)
-    tutor.turn_started(lesson, token, kind=kind)
+    key = tutor.turn_started(lesson, token, kind=kind)
     final = {"ok": False, "error": "stopped"}
     try:
         if not in_call and (wait := _allowance(_turn_clock, TURNS_PER_HOUR, 3600)):
@@ -802,7 +802,7 @@ async def _side_turn(lesson: dict, prompt: str, kind: str, what: str, in_call: b
                         final = event
                         break
     finally:
-        tutor.turn_ended((kind, lesson["id"]))
+        tutor.turn_ended(key)
     _record_usage(lesson, kind, final)
     if not final["ok"]:
         log.warning("%s, lesson %s: %s", what, lesson["id"], final["error"])

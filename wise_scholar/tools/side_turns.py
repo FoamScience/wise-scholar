@@ -398,7 +398,7 @@ async def keep_redraw(lesson_id: int, redraw_id: int, svg: str) -> str:
 PAPER_CONCEPTS = (1, 40)
 PAPER_NAME_CHARS = 120
 PAPER_GIST_CHARS = 300
-paper_jobs: dict[int, dict] = {}  # course id -> {"source_id", "done"}, the paper its running papers turn reads
+paper_jobs: dict[tuple[int, int], dict] = {}  # (course id, source id) -> {"done"}, for each paper a papers turn reads now
 
 
 class PaperConcept(BaseModel):
@@ -417,8 +417,8 @@ async def record_paper(course_id: int, source_id: int, concepts: list[PaperConce
     paper itself adds. gist: one sentence under 300 characters, what the paper takes it to be or what it adds.
     sections: the ids of the [section] lines that state or use it, at least one.
     """
-    job = paper_jobs.get(course_id)
-    if job is None or job["source_id"] != source_id:
+    job = paper_jobs.get((course_id, source_id))
+    if job is None:
         return f"error: paper {source_id} is not the one this turn reads"
     if not db.row("SELECT 1 FROM sources WHERE id = ?", source_id):
         return "error: the learner removed this paper; end the turn"

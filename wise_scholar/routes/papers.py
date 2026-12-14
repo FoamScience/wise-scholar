@@ -41,7 +41,8 @@ CONCEPTS_PER_PAPER = 20
 MERGED_TOKENS = 120
 CAPSTONE_TOKENS = 400
 _reading: dict[int, asyncio.Task] = {}
-_current: dict[int, int] = {}  # course id -> the paper its reading turn reads now
+_current: dict[int, set[int]] = {}  # course id -> the papers its reading turns read now
+PAPERS_AT_ONCE = 5  # readings of one course under way together; app.TURN_SLOTS still bounds the turns at the backend
 
 
 class Confirm(BaseModel):
@@ -68,10 +69,10 @@ def require_open(course: dict) -> None:
         raise HTTPException(409, "papers change only until the first lesson")
 
 
-def _status(paper: dict, current: int | None) -> str:
+def _status(paper: dict, current: set[int]) -> str:
     if paper["status"] == "processing":
         return "processing"
-    if paper["id"] == current:
+    if paper["id"] in current:
         return "reading"
     return {None: "unread", 0: "failed", 1: "read"}[paper["ok"]]
 
@@ -167,7 +168,7 @@ def _sizes(course_id: int, papers: list[dict]) -> dict[int, dict]:
 
 
 def _view(course_id: int) -> dict:
-    current = _current.get(course_id)
+    current = _current.get(course_id, set())
     errors = {r["source_id"]: r["error"] for r in db.rows("SELECT source_id, error FROM paper_readings WHERE course_id = ?", course_id)}
     found = db.papers(course_id)
     sizes = _sizes(course_id, found)
@@ -229,8 +230,8 @@ def _prompt(course: dict, locale: str, source: dict) -> str:
 async def _read_one(course: dict, lesson: dict, source: dict) -> str | None:
     """None once record_paper kept the paper's concepts, whatever the turn did after; else why not: 'turn', the turn
     failed first, or 'unrecorded', it ended without recording."""
-    job = {"source_id": source["id"], "done": False}
-    side_tools.paper_jobs[course["id"]] = job
+    key = (course["id"], source["id"])
+    job = side_tools.paper_jobs[key] = {"done": False}
     try:
         prompt = await asyncio.to_thread(_prompt, course, lesson["locale"], source)
         final = await core._side_turn(lesson, prompt, "papers", f"paper {source['id']}")
@@ -238,7 +239,7 @@ async def _read_one(course: dict, lesson: dict, source: dict) -> str | None:
         log.exception("reading paper %s of course %s", source["id"], course["id"])
         final = {"ok": False}
     finally:
-        side_tools.paper_jobs.pop(course["id"], None)
+        side_tools.paper_jobs.pop(key, None)
     if job["done"]:
         return None
     return "unrecorded" if final["ok"] else "turn"
@@ -249,19 +250,29 @@ def _interview(course_id: int) -> dict:
 
 
 async def _read(course_id: int, source_ids: list[int]) -> None:
-    """One paper at a time: the turns share the course's interview lesson, which holds one turn of a kind."""
+    """PAPERS_AT_ONCE papers at a time, each by its own turn on the course's interview lesson; one at a time on a
+    backend whose tool calls carry no turn token, as nothing else tells the turns' calls apart."""
     course = db.course(course_id)
     lesson = _interview(course_id)
-    for source_id in source_ids:
-        source = db.row("SELECT id, name FROM sources WHERE id = ?", source_id)
-        if not source:
-            continue
-        _current[course_id] = source_id
-        hub.publish(course_id, {"type": "papers.updated"})
-        try:
-            db.paper_read(course_id, source_id, await _read_one(course, lesson, source))
-        except Exception:
-            log.exception("recording the reading of paper %s of course %s", source_id, course_id)
+    current = _current.setdefault(course_id, set())
+    slots = asyncio.Semaphore(1 if getattr(core.backend, "TOKENLESS", False) else PAPERS_AT_ONCE)
+
+    async def read(source_id: int) -> None:
+        async with slots:
+            source = db.row("SELECT id, name FROM sources WHERE id = ?", source_id)
+            if not source:
+                return
+            current.add(source_id)
+            hub.publish(course_id, {"type": "papers.updated"})
+            try:
+                db.paper_read(course_id, source_id, await _read_one(course, lesson, source))
+            except Exception:
+                log.exception("recording the reading of paper %s of course %s", source_id, course_id)
+            finally:
+                current.discard(source_id)
+                hub.publish(course_id, {"type": "papers.updated"})
+
+    await asyncio.gather(*(read(source_id) for source_id in source_ids))
 
 
 def _merge_prompt(course: dict, locale: str, papers: list[dict]) -> str:
@@ -279,7 +290,7 @@ def _merge_prompt(course: dict, locale: str, papers: list[dict]) -> str:
 
 async def _merge(course_id: int) -> None:
     """One turn merges what every paper's reading recorded, once all are read and no merge is of them yet."""
-    papers = [{**p, "status": _status(p, None)} for p in db.papers(course_id)]
+    papers = [{**p, "status": _status(p, set())} for p in db.papers(course_id)]
     before = db.paper_merge(course_id)
     if not _open(course_id) or _merge_status(course_id, papers, before) not in ("due", "failed"):
         return
