@@ -1,9 +1,16 @@
+import importlib.util
 import os
 import tempfile
+
+import pytest
 
 os.environ.setdefault("WISE_SCHOLAR_DB", os.path.join(tempfile.mkdtemp(), "test.db"))
 
 from wise_scholar import speech  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location("speech_worker", speech.PROJECT / "worker.py")
+worker = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(worker)
 
 
 def test_word_match_marks_what_the_recogniser_heard():
@@ -32,3 +39,47 @@ def test_make_podcast_checks_the_dialogue_before_rendering():
     assert "outside the dialogue" in run(lines=full, questions=[language_tools.CastQuestion(after_line=60, question="q", kind="open", answer_key="a", explanation="e")])
     assert "glossary words" in run(lines=full, glossary=[language_tools.Gloss(word="Nope", meaning="x")])
     assert sum(len(l.text.split()) for l in full) in range(*language_tools.CAST_WORDS)
+
+
+def test_a_clip_is_not_reused_once_phonon_reads_the_language(tmp_path, monkeypatch):
+    monkeypatch.setattr(speech, "PROJECT", tmp_path)
+    german, french = (speech.tts_path("Hallo.", lang) for lang in ("de-DE", "fr-FR"))
+    (tmp_path / "models" / "phonon" / "de").mkdir(parents=True)
+    assert speech.tts_path("Hallo.", "de-DE") != german
+    assert speech.tts_path("Hallo.", "fr-FR") == french
+    assert speech.tts_path("Hallo.", "de-DE", "b") != speech.tts_path("Hallo.", "de-DE")
+
+
+class FakePhonon:
+    def save(self, out, text, voice):
+        with open(out, "w") as f:
+            f.write(f"{voice}: {text}")
+
+
+def test_an_installed_language_is_read_by_phonon_in_both_voices(tmp_path, monkeypatch):
+    monkeypatch.setattr(worker, "MODELS", tmp_path)
+    monkeypatch.setattr(worker, "level", lambda path: None)
+    worker.phonon_dir("de").mkdir(parents=True)
+    voices = worker.Speech()
+    voices.phonon["de"] = FakePhonon()
+    voices.tts_engine = "piper"
+    for voice in "ab":
+        out = tmp_path / f"{voice}.wav"
+        assert voices.tts("Hallo.", "de-DE", str(out), voice) == {"ok": True, "engine": "phonon"}
+        assert out.read_text() == f"{voice}: Hallo."
+    assert not voices.tts("Bonjour.", "fr-FR", str(tmp_path / "fr.wav"))["ok"]
+
+
+def test_a_clip_that_could_not_be_levelled_is_not_served(tmp_path, monkeypatch):
+    def fail(path):
+        raise RuntimeError("no level")
+
+    monkeypatch.setattr(worker, "MODELS", tmp_path)
+    monkeypatch.setattr(worker, "level", fail)
+    worker.phonon_dir("de").mkdir(parents=True)
+    voices = worker.Speech()
+    voices.phonon["de"] = FakePhonon()
+    out = tmp_path / "clip.wav"
+    with pytest.raises(RuntimeError):
+        voices.tts("Hallo.", "de", str(out))
+    assert not out.exists()

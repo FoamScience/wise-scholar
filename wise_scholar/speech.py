@@ -80,7 +80,8 @@ worker = Worker()
 
 
 def tts_path(text: str, lang: str, voice: str = "a") -> Path:
-    key = f"{lang}\n{text}" if voice == "a" else f"{lang}\n{voice}\n{text}"
+    phonon = (PROJECT / "models" / "phonon" / lang.split("-")[0].lower()).exists()
+    key = f"{'phonon' if phonon else 'chatterbox'}\n{lang}\n{voice}\n{text}"
     return AUDIO / "tts" / f"{hashlib.sha1(key.encode()).hexdigest()}.wav"
 
 

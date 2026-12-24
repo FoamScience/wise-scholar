@@ -1,4 +1,4 @@
-.PHONY: help dev dev-server dev-web build serve test image test-container speech pdf art search morphology wise-board
+.PHONY: help dev dev-server dev-web build serve test image test-container speech phonon pdf art search morphology wise-board
 .DEFAULT_GOAL := help
 
 # this machine's own settings (`export NAME=value` lines), kept out of git
@@ -52,6 +52,9 @@ test-container: ## the sandbox tests inside the container image, started as comp
 
 speech: ## opt-in: torch, Chatterbox, whisper, Piper and models, about 7 GB
 	cd speech && uv sync && uv run --no-sync python worker.py --download
+
+phonon: ## opt-in, after speech: Phonon voices for one language, 75 MB, non-commercial licence: make phonon VOICE=de
+	cd speech && uv run --no-sync python worker.py --download-phonon $(or $(VOICE),$(error say which language, such as VOICE=de))
 
 art: ## opt-in: Bioicons art pack, 231 MB download, 110 MB in data/art/
 	uv run --no-sync python -m wise_scholar.art fetch bioicons

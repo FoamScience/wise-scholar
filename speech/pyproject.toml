@@ -8,5 +8,6 @@ dependencies = [
     "chatterbox-tts",
     "faster-whisper",
     "piper-tts",
+    "ptts>=0.10.1",
     "setuptools<81",
 ]

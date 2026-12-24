@@ -3,21 +3,25 @@
 Runs in its own environment (see pyproject.toml). The app talks to it over JSON lines:
 one request object per line on stdin, one response object per line on stdout.
 
-    {"op": "tts", "text": "...", "lang": "de", "out": "/path/file.wav", "voice": "a"|"b"} -> {"ok": true, "engine": "chatterbox"}
+    {"op": "tts", "text": "...", "lang": "de", "out": "/path/file.wav", "voice": "a"|"b"} -> {"ok": true, "engine": "phonon"|"chatterbox"|"piper"}
     {"op": "concat", "parts": ["/a.wav", ...], "gap": 0.5, "out": "/path/cast.opus"} -> {"ok": true, "starts": [0.0, ...], "duration": s}
     {"op": "stt", "path": "/path/clip.webm", "lang": "de"|null}      -> {"ok": true, "text": "...", "language": "de", "words": [...]}
     {"op": "align", "path": "/path/clip.webm", "text": "..."}        -> {"ok": true, "words": [{"word": "...", "score": 0.0-1.0, "start": s, "end": s}]}
     {"op": "status"}                                                -> {"ok": true, "tts": "chatterbox"|"piper"|null, "stt": true}
 
 `python worker.py --download` fetches every model once, so nothing is downloaded while learning.
-Text-to-speech uses Chatterbox Multilingual on the GPU and Piper on the CPU when the GPU model cannot load;
-voice "b" is always Piper, so a two-voice dialogue gets two different voices.
+`python worker.py --download-phonon de` adds Phonon for one language (CPU, weights CC BY-NC 4.0 except English);
+an installed language is read by Phonon, in both voices.
+Other languages use Chatterbox Multilingual on the GPU and Piper on the CPU when the GPU model cannot load;
+there voice "b" is always Piper, so a two-voice dialogue gets two different voices.
 Alignment uses torchaudio's MMS_FA bundle (CC-BY-NC 4.0): the recording is force-aligned to the romanized
 target text, and each word's score is the mean emission probability of its characters.
 """
 import json
+import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import unicodedata
@@ -30,6 +34,45 @@ WHISPER = os.environ.get("WISE_SCHOLAR_WHISPER", "small")
 PIPER_VOICES = {"de": "de_DE-thorsten-medium", "en": "en_US-lessac-medium"}
 # ponytail: one Chatterbox voice per language, the model's own; reference clips come with the podcast bead
 CHATTERBOX_LANGS = {"ar", "da", "de", "el", "en", "es", "fi", "fr", "he", "hi", "it", "ja", "ko", "ms", "nl", "no", "pl", "pt", "ru", "sv", "sw", "tr", "zh"}
+# Catalogue ids of voices "a" and "b" in gradium/phonon-voices
+PHONON_VOICES = {
+    "ar": ("RX79B6PN2qWr6sGA", "tXOcU3EZ6Iigoooy"),
+    "de": ("2A2fFf8SkDEJ8nzx", "3ZKKapPOvuWFcw9f"),
+    "en": ("NbpkqMVS3CJeq2j8", "LMDIYE0Oa377Qh6Z"),
+    "es": ("b6FvJAiokjdqIti4", "jvPx8j8zLGQ3utZz"),
+    "fi": ("gfk9VOQEKFfIIUez", "NdveHDEwQSnuPmlA"),
+    "fr": ("FXxJ9mANRq6BCTX5", "Tek4tJXiX6_yvXq7"),
+    "hi": ("SQgpIzX5a9SGAWKG", "Rvx7upiOiOQ1q1mC"),
+    "it": ("63hMklyfBFgOe0Im", "BxI28qurKTzagdm8"),
+    "ja": ("hbEXKABK1hUi4NQZ", "P9Jm4SxNHyfNo00n"),
+    "ko": ("m53CDWnTOObw46D8", "6IV9sp4Tw1mEQxLL"),
+    "nl": ("TMGTBijOEMQhDd6x", "VsPYagmioRP34WvJ"),
+    "no": ("TpKpxbBelOMORwqI", "6xtZodQeUOVgDiC9"),
+    "pl": ("AdkkAibS2NuBXIoo", "HRhovt10DHZWtLT9"),
+    "pt": ("KgC2Nqnjj48NUiyV", "NuUr_x5V90hSHzCJ"),
+    "sv": ("P8ikEI8UDKhWxyEN", "PiP1wSh70Cudzh8r"),
+}
+LOUDNESS = -20.0
+PEAK = 0.95
+
+
+def phonon_dir(lang: str) -> Path:
+    return MODELS / "phonon" / lang
+
+
+def level(path: str) -> None:
+    """Bring a clip to LOUDNESS (LUFS) with one fixed gain, so sentences follow each other at the same volume."""
+    import torch
+    import torchaudio
+
+    wav, rate = torchaudio.load(path)
+    # The loudness measure works on 0.4 s blocks
+    padded = torch.nn.functional.pad(wav, (0, max(0, int(0.4 * rate) + 1 - wav.size(1))))
+    loudness = torchaudio.functional.loudness(padded, rate).item()
+    if not math.isfinite(loudness):
+        return
+    gain = min(10 ** ((LOUDNESS - loudness) / 20), PEAK / wav.abs().max().item())
+    torchaudio.save(path, wav * gain, rate, encoding="PCM_S", bits_per_sample=16)
 
 
 def base_language(tag: str) -> str:
@@ -48,6 +91,7 @@ class Speech:
         self.tts_engine = None
         self.chatterbox = None
         self.piper = {}
+        self.phonon = {}
         self.whisper = None
         self.aligner = None
 
@@ -66,8 +110,31 @@ class Speech:
                 self.tts_engine = "piper"
         return self.tts_engine
 
+    def load_phonon(self, lang: str):
+        if lang not in self.phonon:
+            import ptts
+
+            ptts.set_num_threads(4)
+            where = phonon_dir(lang)
+            model = ptts.TTS(str(where), lang=lang, quant="q8")
+            for voice in "ab":
+                model.add_voice(voice, str(where / f"{voice}.safetensors"))
+            self.phonon[lang] = model
+        return self.phonon[lang]
+
     def tts(self, text: str, lang: str, out: str, voice: str = "a") -> dict:
-        lang = base_language(lang)
+        # The app serves whatever is at `out`, so only a finished clip may appear there
+        partial = out + ".partial.wav"
+        res = self.speak(text, base_language(lang), partial, voice)
+        if res["ok"]:
+            level(partial)
+            os.replace(partial, out)
+        return res
+
+    def speak(self, text: str, lang: str, out: str, voice: str) -> dict:
+        if phonon_dir(lang).exists():
+            self.load_phonon(lang).save(out, text, voice=voice)
+            return {"ok": True, "engine": "phonon"}
         engine = self.load_tts() if voice == "a" else "piper"
         if engine == "chatterbox" and lang in CHATTERBOX_LANGS:
             import torchaudio
@@ -176,6 +243,28 @@ def download() -> None:
     print("speech models ready")
 
 
+def download_phonon(lang: str) -> None:
+    """Fetch Phonon's model and two voices for a language; the folder appears only once it is complete."""
+    from huggingface_hub import hf_hub_download, snapshot_download
+    from huggingface_hub.errors import GatedRepoError
+
+    if lang not in PHONON_VOICES:
+        sys.exit(f"Phonon has no voice for {lang!r}; it has {', '.join(PHONON_VOICES)}")
+    if phonon_dir(lang).exists():
+        print(f"Phonon for {lang} is already installed")
+        return
+    repo = "gradium/phonon-31m-en" if lang == "en" else f"gradium/phonon-40m-{lang}"
+    partial = phonon_dir(f".{lang}.partial")
+    try:
+        snapshot_download(repo, local_dir=partial, allow_patterns=["*.json", "tokenizer.model", "default-voice.safetensors", "model.q8.gguf"])
+    except GatedRepoError:
+        sys.exit(f"Accept the terms at https://huggingface.co/{repo}, run `hf auth login`, then try again")
+    for voice, voice_id in zip("ab", PHONON_VOICES[lang]):
+        shutil.copyfile(hf_hub_download("gradium/phonon-voices", f"voices/{voice_id}.safetensors"), partial / f"{voice}.safetensors")
+    partial.rename(phonon_dir(lang))
+    print(f"Phonon ready for {lang}")
+
+
 def serve() -> None:
     # The libraries print to stdout; keep that channel for responses only.
     out, sys.stdout = sys.stdout, sys.stderr
@@ -201,4 +290,9 @@ def serve() -> None:
 
 
 if __name__ == "__main__":
-    download() if "--download" in sys.argv else serve()
+    if "--download-phonon" in sys.argv:
+        download_phonon(base_language(sys.argv[-1]))
+    elif "--download" in sys.argv:
+        download()
+    else:
+        serve()
