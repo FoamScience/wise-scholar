@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.12.*"
 resolution-markers = [
     "sys_platform == 'win32'",
@@ -840,9 +840,6 @@ wheels = [
 name = "nvidia-cufft-cu12"
 version = "11.2.1.3"
 source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "nvidia-nvjitlink-cu12" },
-]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/27/94/3266821f65b92b3138631e9c8e7fe1fb513804ac934485a8d05776e1dd43/nvidia_cufft_cu12-11.2.1.3-py3-none-manylinux2014_x86_64.whl", hash = "sha256:f083fc24912aa410be21fa16d157fed2055dab1cc4b6934a0e03cba69eb242b9", size = 211459117, upload-time = "2024-04-03T20:57:40.402Z" },
 ]
@@ -1118,6 +1115,25 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/fc/1b/dcc64f358fcb51811b58ae40b3d28f820725f116d86487cc20bd4b130701/protobuf-7.36.2-cp310-abi3-win32.whl", hash = "sha256:912c1221170e16c08d1f086762f563dd61ff83c18b5fa6652952dfaded66f728", size = 442998, upload-time = "2026-09-17T20:07:55.826Z" },
     { url = "https://files.pythonhosted.org/packages/8a/55/b77bda4e5e5f5971fb51b07663694690e9afdb9402136c16a522bd621cad/protobuf-7.36.2-cp310-abi3-win_amd64.whl", hash = "sha256:a300819d441e078a5608c0d3c709796bb548136058fda017ae51d425b44fd353", size = 456514, upload-time = "2026-09-17T20:07:57.188Z" },
     { url = "https://files.pythonhosted.org/packages/e4/04/d52c7016b04b6c5108f26691f9d33ec82a9b65d041f1a9c771137693d618/protobuf-7.36.2-py3-none-any.whl", hash = "sha256:bdb3a345d48db958e6ce1f18e508beb0cc981d64f24088427549c866cd039f1e", size = 179806, upload-time = "2026-09-17T20:07:58.211Z" },
+]
+
+[[package]]
+name = "ptts"
+version = "0.10.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/67/f8/cbeaff6c8342e0000993db71fb72c640e8ea14b76f86325fdd975da0fda7/ptts-0.10.1.tar.gz", hash = "sha256:b032956c7ceb50d7f29d8f7adb587c88ee3a7b616a88218359d6fe4a55054968", size = 491564, upload-time = "2026-12-23T09:46:07.743Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/33/20/9aa92e1b832b3514fd9567c20de7aee634c7226844d5124a78436110155b/ptts-0.10.1-cp39-abi3-macosx_10_12_x86_64.whl", hash = "sha256:8102f3ef9fc913071a2451bb17e0aafbde87dd9a1061cf581fe3a376948179d1", size = 8546472, upload-time = "2026-12-23T09:45:53.852Z" },
+    { url = "https://files.pythonhosted.org/packages/b5/fa/e34fbbe1dbc8fe4e2bb45e6115959a09553e8d14aa0893092924f90b2900/ptts-0.10.1-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:3ec46678e73c517a2890417d7c034f4af63d5b6849b73c8073ac38d251d6ef39", size = 8280287, upload-time = "2026-12-23T09:45:55.871Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/0b/dc00828279b196fdf2160e8fcfd64a902a4918a30f1bb16906bf45a84f7f/ptts-0.10.1-cp39-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:6e0c945215162cfbd16ef1a69e4b48d31b11b0dce449ea2f06b41b868b3960ff", size = 8264188, upload-time = "2026-12-23T09:45:57.5Z" },
+    { url = "https://files.pythonhosted.org/packages/66/7c/769902b2497dff0e36b0e755ae4c0a62116a7498f3dce066731f81ac3a0a/ptts-0.10.1-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:ca933b4d390d9e8b47573c2f92418a227101520fbf7ad726ab11c09555f676bd", size = 9211588, upload-time = "2026-12-23T09:45:59.029Z" },
+    { url = "https://files.pythonhosted.org/packages/36/81/c4b1da03006471c7b5d9aa14c69963c2028edaa16f45474b72ef0fd972b5/ptts-0.10.1-cp39-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:04a170670e2293faa5fbf43d15f3d86a369a1240dfff5f912a4283f96045e4a9", size = 8440500, upload-time = "2026-12-23T09:46:00.816Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/a0/d337ce88c23b67d9812d190c6bda3625bdcbdc72f21c7ff75e23b24a9f37/ptts-0.10.1-cp39-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:9b6a727ffa9dca330b0d7d3745bf1be155625a84e5f0d446f1baa74d2a16700b", size = 9247360, upload-time = "2026-12-23T09:46:02.858Z" },
+    { url = "https://files.pythonhosted.org/packages/9b/79/7736d46f58fde6569012f8cbc58119ac26d57292d9eca8217834d44e72c4/ptts-0.10.1-cp39-abi3-win_amd64.whl", hash = "sha256:997e469a0018f613eb1aeb4703c77808c8832a10de866a1b8795e74efdbceb3b", size = 8590054, upload-time = "2026-12-23T09:46:04.623Z" },
+    { url = "https://files.pythonhosted.org/packages/ea/3b/4523e41e6ba6522ff0b6464443ca96e01c87d0ec572051274d1066bdfc50/ptts-0.10.1-cp39-abi3-win_arm64.whl", hash = "sha256:cf4bdc136df79da78b95a902e80642f19037d5be7829cd24b23e85510a20f220", size = 8052491, upload-time = "2026-12-23T09:46:06.513Z" },
 ]
 
 [[package]]
@@ -1807,6 +1823,7 @@ dependencies = [
     { name = "chatterbox-tts" },
     { name = "faster-whisper" },
     { name = "piper-tts" },
+    { name = "ptts" },
     { name = "setuptools" },
 ]
 
@@ -1816,6 +1833,7 @@ requires-dist = [
     { name = "chatterbox-tts" },
     { name = "faster-whisper" },
     { name = "piper-tts" },
+    { name = "ptts", specifier = ">=0.10.1" },
     { name = "setuptools", specifier = "<81" },
 ]
 
