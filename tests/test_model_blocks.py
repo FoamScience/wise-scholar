@@ -103,6 +103,23 @@ def test_the_tool_shows_the_named_parts_and_keeps_its_own_copy():
             media.model_glb(wrong)
 
 
+def test_the_record_keeps_the_latest_whole_views_of_a_model_that_fit():
+    parts = [{"node": "hub", "label": "Hub"}]
+    record = lambda tried: app._record_line(  # noqa: E731
+        {"id": 1, "kind": "model", "markdown": "Pump", "data": {"parts": parts, "tried": tried}}
+    ).split(" | tried: ")[1]
+    tried = [{"part": "hub", "spread": k / 100, "cut": 0.3, "axis": "y"} for k in range(1, 41)]
+    views = [models.describe(parts, view) for view in tried]
+    assert record(tried[:3]) == "; ".join(views[:3])
+    lead, *kept = record(tried).split("; ")
+    assert lead == "…" and 1 < len(kept) < len(views) and kept == views[-len(kept):]
+    assert len(record(tried)) <= app.RECORD_BLOCK_CHARS < len("; ".join(["…", *views[-len(kept) - 1:]]))
+
+    parts[0]["label"] = "H" * app.RECORD_BLOCK_CHARS
+    assert record(tried[:1]).startswith("picked 'HHH") and record(tried[:1]).endswith("H…")
+    assert record(tried).startswith("…; picked 'HHH") and len(record(tried)) == app.RECORD_BLOCK_CHARS
+
+
 def test_the_views_the_learner_stops_at_and_a_question_about_a_part_reach_the_tutor(monkeypatch):
     from wise_scholar.routes import blocks as blocks_routes
 
@@ -127,12 +144,13 @@ def test_the_views_the_learner_stops_at_and_a_question_about_a_part_reach_the_tu
         with pytest.raises(app.HTTPException, match="no such part"):
             look(hidden=["shroud"])
         assert look(hidden=["blade 1"]) == {"tried": 4}
-        assert app._widget_tries(lesson) == [
-            f"[model {block['id']}] The learner looked at it this way, in order: picked 'Hub'; "
-            "picked 'Blade', taken apart 40%, cut 30% of the way in from the +y side; no part picked; "
+        views = (
+            "picked 'Hub'; picked 'Blade', taken apart 40%, cut 30% of the way in from the +y side; no part picked; "
             "no part picked, hiding 'Blade'"
-        ]
+        )
+        assert app._widget_tries(lesson) == [f"[model {block['id']}] The learner looked at it this way, in order: {views}"]
         assert app._widget_tries(lesson) == []
+        assert f" | tried: {views} | claim: The hub carries the blades." in app._record_line(db.block(block["id"]))
 
         turns = []
         monkeypatch.setattr(app, "_start_turn", lambda lesson, line: turns.append(line))

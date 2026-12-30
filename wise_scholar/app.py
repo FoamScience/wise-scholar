@@ -706,15 +706,22 @@ def _record_line(block: dict, key_points: bool = False) -> str:
         return f"{head} {text}{_quiz_record(d)}"
     if block["kind"] in ("challenge", "exercise"):
         return f"{head} {text}{_task_record(d)}{_key_points(block) if key_points else ''}"
-    if block["kind"] == "widget" and d.get("tried"):
-        text += _tried_record(d)
+    if block["kind"] in ("widget", "model") and d.get("tried"):
+        text += _tried_record(block["kind"], d)
     if teaches := d.get("teaches"):
         return f"{head} {text} | " + _teaches_record(teaches)
     return f"{head} {text}"
 
 
-def _tried_record(d: dict) -> str:
-    return " | tried: " + _cut("; ".join(widgets.describe(d["widget"], at) for at in d["tried"]), RECORD_BLOCK_CHARS)
+def _tried_record(kind: str, d: dict) -> str:
+    """The latest whole tries that fit; a lone one too long to fit is cut."""
+    tries, left_out = _tried(kind, d, d["tried"]), "…; "
+    if len(text := "; ".join(tries)) <= RECORD_BLOCK_CHARS:
+        return f" | tried: {text}"
+    room = RECORD_BLOCK_CHARS - len(left_out)
+    while len(tries) > 1 and len("; ".join(tries)) > room:
+        tries.pop(0)
+    return f" | tried: {left_out if len(tries) < len(d['tried']) else ''}{_cut('; '.join(tries), room)}"
 
 
 def _teaches_record(teaches: dict) -> str:
