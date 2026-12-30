@@ -522,7 +522,7 @@ FETCH = {
 
 async def model_help(recipe: str = "") -> str:
     """How to make the .glb for add_model, to read before writing one: the guide, or the program of one recipe
-    (cadquery, ocp, mesh, field, colourmap) that writes a GLB with named nodes."""
+    (cadquery, ocp, mesh, field, colourmap, cell) that writes a GLB with named nodes."""
     try:
         return models.help_text(recipe.strip()).replace("{fetch}", FETCH[sandbox.networked()])
     except ValueError as e:
