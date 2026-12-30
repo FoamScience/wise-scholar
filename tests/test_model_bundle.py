@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import io
 import json
+import struct
 import uuid
 import zipfile
 from pathlib import Path
@@ -246,6 +247,74 @@ def test_hidden_parts_ship_with_the_model_and_its_picture_is_drawn_without_them(
     assert _models(mine)["Impeller"]["hidden"] == ["blade"]
     assert asked == [models.picture_name(block["data"] | {"hidden": ["blade"]})]
     assert (reader / f"{asked[0]}.png").read_bytes() == b"open png" and not (reader / f"{hashlib.sha256(raw).hexdigest()}.png").exists()
+
+
+LEGEND = {"field": "speed", "unit": "m/s", "min": 0.0, "max": 2.5}
+
+
+def _with_legend(coloured: bool = True) -> int:
+    course, lessons = _modelled(glb("hub", "blade", coloured=coloured))
+    [block] = [b for b in db.blocks(lessons["Impeller"]) if b["kind"] == "model"]
+    db.set_block_data(block["id"], {**block["data"], "legend": LEGEND})
+    return course
+
+
+def _built(places, course: int, edits=()) -> tuple[dict, dict, dict, list[int]]:
+    """The course's manifest and assets with the edits made, its one model's block and the ids of the stale edits."""
+    manifest, assets, stale = bundle.build(
+        course, notes="", licence="CC-BY-4.0", forkable=True, sources=[], source_dir=places["source_dir"], edits=edits)
+    [model] = [b for x in manifest["lessons"] for b in x["blocks"] if b["kind"] == "model"]
+    return manifest, assets, model, stale
+
+
+def test_a_legend_ships_with_the_model_and_comes_back_on_install(places, machines):
+    machines("author")
+    manifest, assets, model, _ = _built(places, _with_legend())
+    assert model["data"]["legend"] == LEGEND
+    machines("reader")
+    assert _models(_import(bundle.pack(manifest, assets)[1]))["Impeller"]["legend"] == LEGEND
+
+
+@pytest.mark.parametrize("wrong", [
+    None, "speed", {**LEGEND, "field": " "}, {**LEGEND, "unit": "m" * 17}, {**LEGEND, "min": 2.5}, {**LEGEND, "max": "high"}, {"field": "speed"},
+    {**LEGEND, "min": float("nan")}, {**LEGEND, "max": float("nan")}, {**LEGEND, "min": float("-inf")}, {**LEGEND, "max": float("inf")},
+])
+def test_a_bundle_with_a_broken_legend_is_refused(places, machines, wrong):
+    machines("author")
+    manifest, assets, model, _ = _built(places, _with_legend())
+    model["data"]["legend"] = wrong
+    with pytest.raises(HTTPException) as refused:
+        _import(bundle.pack(manifest, assets)[1])
+    assert refused.value.status_code == 422
+
+
+def test_a_bundle_with_a_legend_for_a_model_without_colours_is_refused(places, machines):
+    machines("author")
+    manifest, assets, _, _ = _built(places, _with_legend(coloured=False))
+    with pytest.raises(ValueError, match="legend but its vertices have no colours"):
+        bundle.unpack(bundle.pack(manifest, assets)[1])
+
+
+@pytest.mark.parametrize("primitive", [{"attributes": {}}, {"attributes": None}, None])
+def test_a_file_with_malformed_primitives_has_no_colours(primitive):
+    body = json.dumps({"asset": {"version": "2.0"}, "meshes": [{"primitives": [primitive]}]}).encode()
+    body += b" " * (-len(body) % 4)
+    raw = struct.pack("<4sII", b"glTF", 2, 20 + len(body)) + struct.pack("<I4s", len(body), b"JSON") + body
+    assert not bundle._coloured(raw)
+
+
+@pytest.mark.parametrize("old, new, legend", [
+    ("m/s", "km/h", {**LEGEND, "unit": "km/h"}), ("speed", "", None), ("m/s", "metres per second", None),
+])
+def test_an_accepted_edit_is_always_made_and_a_legend_it_breaks_is_left_out(places, machines, old, new, legend):
+    machines("author")
+    course = _with_legend()
+    key = _built(places, course)[2]["key"]
+    db.conn.execute("UPDATE blocks SET markdown = 'Impeller, speed in m/s' WHERE key = ?", (key,))
+    manifest, assets, model, stale = _built(places, course, [{"id": 1, "target": "block", "ref": key, "old": old, "new": new}])
+    assert (stale, model["markdown"], model["data"].get("legend")) == ([], "Impeller, speed in m/s".replace(old, new), legend)
+    machines("reader")
+    assert _models(_import(bundle.pack(manifest, assets)[1]))["Impeller"].get("legend") == legend
 
 
 def test_a_model_not_drawn_at_install_keeps_its_alt_text_until_first_asked_for(places, machines, monkeypatch):
