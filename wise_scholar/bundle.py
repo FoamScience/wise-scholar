@@ -49,7 +49,7 @@ SHIPPED = {
     "reading": ("title", "lang", "glossary", "added", "targets", "known", "story", "episode", "imported"),
     "vocab": ("lang", "rounds", "current", "tier", "imported"),
     "board": ("script", "doc", "teaches", "redrawn", "gist", "imported"),
-    "model": ("glb", "parts", "alt", "teaches", "imported"),
+    "model": ("glb", "parts", "hidden", "alt", "teaches", "imported"),
 }
 BLOCK_KINDS = tuple(SHIPPED)
 LESSON_PHASES = ("lesson", "practice")
@@ -465,7 +465,7 @@ EDIT_TARGETS = ("block", "card", "file", "course", "summary")
 COURSE_FIELDS = ("topic", "details", "cover_alt")
 # a figure's drawing, the keys of a quiz's card and a variant's original, and a model's file and node names are not read or
 # edited as text
-_NOT_TEXT = ("svg", "card", "variant_of", "glb", "node")
+_NOT_TEXT = ("svg", "card", "variant_of", "glb", "node", "hidden")
 BOARD_INK = ("doc", "script")  # nor a board's script and ink
 
 
@@ -726,6 +726,10 @@ def _check_models(manifest: Manifest, assets: dict[str, bytes]) -> None:
         if gltf is None or not gltf.meshes:
             raise ValueError("a model is not a binary glTF with a mesh")
         models.parts([n.name for n in gltf.nodes if n.name], labels)
+        hidden = data.get("hidden", [])
+        if not isinstance(hidden, list) or not all(isinstance(node, str) for node in hidden):
+            raise ValueError("a model's hidden parts are not node names")
+        models.hidden_parts(parts, hidden)
 
 
 def _write_models(manifest: Manifest, assets: dict[str, bytes]) -> None:
@@ -783,8 +787,9 @@ def _clean_block(block: Block, card_ids: dict[str, int]) -> dict | None:
     if block.kind == "board":
         data = _clean_board(data)
     if block.kind == "model":
+        hidden = models.hidden_parts(data["parts"], data.get("hidden", []))
         data = {"url": f"/api/models/{data['glb']}.glb", "parts": [{"node": p["node"], "label": p["label"].strip()} for p in data["parts"]],
-                "alt": str(data.get("alt", ""))[:2000]}
+                "alt": str(data.get("alt", ""))[:2000], **({"hidden": hidden} if hidden else {})}
     if block.kind in ("figure", "plot", "widget", "board", "model") and isinstance(teaches, dict):
         data["teaches"] = {k: str(teaches.get(k, ""))[:figures.TEACHES_CHARS] for k in figures.Teaches.model_fields}
     if block.kind == "exercise" and "completions" in data:

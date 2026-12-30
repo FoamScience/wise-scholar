@@ -9,7 +9,6 @@ import re
 import time
 import zipfile
 from datetime import datetime, timezone
-from pathlib import Path
 
 from . import course_files, db, figures, model_snapshot, quiz, widgets, wiseboard
 
@@ -386,7 +385,7 @@ class Vault:
     def _model_text(self, block: dict) -> str:
         """A 3D model as its picture; its alt text when it could not be drawn."""
         d = block["data"]
-        picture = model_snapshot.path(Path(d["url"]).stem)
+        picture = model_snapshot.path(d)
         caption = " ".join(block["markdown"].split()) if self.inline else block["markdown"]
         if not picture.exists():
             shown = f"{_plain(' '.join(d.get('alt', '').split()))}\n"

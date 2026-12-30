@@ -1,6 +1,7 @@
 """3D models shown in lessons: a GLB from the course workspace whose named nodes are the parts the lesson talks about."""
 
 import hashlib
+import json
 import logging
 import re
 import sqlite3
@@ -135,6 +136,16 @@ def path(digest: str) -> Path:
     return MODELS / f"{digest}.glb"
 
 
+def picture_name(data: dict) -> str:
+    """The name of a model block's picture: its GLB's digest, and when parts start hidden a hash of what that leaves
+    in view. A part inside a hidden one stays in view, so all the parts count, not the hidden ones alone."""
+    digest = Path(data["url"]).stem
+    if not data.get("hidden"):
+        return digest
+    view = json.dumps([sorted(p["node"] for p in data["parts"]), sorted(data["hidden"])])
+    return f"{digest}-{hashlib.sha256(view.encode()).hexdigest()[:16]}"
+
+
 def store(raw: bytes) -> str:
     """Keep the shown file apart from the workspace, named by its sha256 so copies of a lesson share it and a later
     change in the workspace does not change the lesson; returns its URL. A file already there is kept only when it
@@ -171,17 +182,22 @@ def urls(lesson_ids: list[int]) -> set[str]:
 
 
 def remove_unnamed(urls: set[str]) -> None:
-    """Remove the GLB and picture of each model no block shows any more, once the delete has committed: a file is shared
-    by every lesson, copy and course showing the same bytes. The write lock waits out an install or upgrade whose
+    """Remove each GLB and each picture no block shows any more, once the delete has committed: they are shared by every
+    lesson, copy and course showing the same bytes, a picture by those hiding the same parts. The write lock waits out an install or upgrade whose
     models are on disk before its blocks are committed. Never raises: what it cannot remove is logged and left."""
     try:
         db.conn.execute("BEGIN IMMEDIATE")
         try:
             for digest in {Path(url).stem for url in urls}:
-                shown = "SELECT 1 FROM blocks WHERE kind = 'model' AND json_extract(data, '$.url') LIKE ?"
-                if DIGEST.fullmatch(digest) and not db.row(shown, f"%/{digest}.glb"):
+                if not DIGEST.fullmatch(digest):
+                    continue
+                shown = db.rows("SELECT data FROM blocks WHERE kind = 'model' AND json_extract(data, '$.url') LIKE ?", f"%/{digest}.glb")
+                if not shown:
                     path(digest).unlink(missing_ok=True)
-                    path(digest).with_suffix(".png").unlink(missing_ok=True)
+                kept = {picture_name(json.loads(b["data"])) for b in shown}
+                for picture in MODELS.glob(f"{digest}*.png"):
+                    if picture.stem not in kept:
+                        picture.unlink(missing_ok=True)
         finally:
             db.conn.execute("COMMIT")
     except (OSError, sqlite3.Error) as e:

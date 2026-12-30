@@ -49,6 +49,24 @@ def test_a_removed_block_takes_its_model_only_when_no_other_block_shows_it(folde
     assert not any(f.exists() for f in files)
 
 
+def test_a_picture_goes_with_the_last_block_hiding_the_same_parts(folder):
+    raw = _unique()
+    whole, opened, twin = (_show(_lesson("teacher"), raw, {"hub": "Hub", "blade": "Blade"}) for _ in range(3))
+    for block in (opened, twin):
+        block["data"] = db.set_block_data(block["id"], {**block["data"], "hidden": ["blade"]})["data"]
+    glb_file, whole_png = _files(whole["data"]["url"])
+    open_png = models.MODELS / f"{models.picture_name(opened['data'])}.png"
+    open_png.write_bytes(b"open")
+
+    blocks_routes.remove_block(opened["id"])
+    assert open_png.exists()
+    blocks_routes.remove_block(twin["id"])
+    assert not open_png.exists() and whole_png.exists() and glb_file.exists()
+    open_png.write_bytes(b"left")
+    blocks_routes.remove_block(whole["id"])
+    assert not list(models.MODELS.iterdir())
+
+
 def test_a_model_shown_while_a_cleanup_runs_keeps_its_file(folder, monkeypatch):
     raw = _unique()
     files = _files(models.store(raw))

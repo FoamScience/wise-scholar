@@ -549,7 +549,7 @@ async def add_model(
     legend: only for a file whose vertices are coloured by a field (the colourmap recipe): the field, its unit and the
     min and max the program printed; the learner sees it as a colour bar under the model.
     hidden: node names among parts that start hidden, as a shroud or casing that covers the parts the idea is in; the
-    learner shows them again with the eye beside the label. The book, hand-outs and view_model draw the model whole.
+    learner shows them again with the eye beside the label. The book, hand-outs and view_model leave them out too.
     """
     lesson = db.lesson(lesson_id)
     if not lesson:
@@ -586,7 +586,7 @@ async def add_model(
             "its vertices carry colours but no legend says what they stand for: add the model again with the legend the "
             "program printed, or say in the lesson text what the colours mean"
         )
-    if not await model_snapshot.render(block["data"]["url"]):
+    if not await model_snapshot.render(block["data"]):
         said.append(
             "no picture of it could be drawn, so the book, hand-outs and Obsidian export print its alt text in its place: "
             "when the alt text does not say alone what the model shows, say it in the lesson text"
@@ -632,11 +632,11 @@ if sandbox.commands():
 @mcp.tool()
 async def view_model(block_id: int) -> list[str | Image]:
     """See the picture of a 3D model block that the book, hand-outs and the Obsidian export print in its place: the
-    model whole, from the angle the learner first sees it. Check that it shows what the caption and alt text say."""
+    model as the learner first sees it, without the parts that start hidden. Check that it shows what the caption and alt text say."""
     block = db.block(block_id)
     if not block or block["kind"] != "model":
         return [f"error: no model with id {block_id}"]
-    picture = await model_snapshot.picture(block["data"]["url"])
+    picture = await model_snapshot.picture(block["data"])
     if picture is None:
         return ["error: this model could not be drawn as a picture; the book and hand-outs print its alt text"]
     return [f"Model {block_id} as printed: {block['markdown']}", Image(path=picture)]

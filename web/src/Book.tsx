@@ -356,7 +356,7 @@ function ModelBlock({ block }: { block: Block }) {
       ) : (
         <img
           className="model-snapshot block h-auto w-full max-w-[720px]"
-          src={`${d.url.replace(/\.glb$/, '.png')}${drawn ? `?drawn=${drawn}` : ''}`}
+          src={`/api/models/${block.id}.png${drawn ? `?drawn=${drawn}` : ''}`}
           alt={d.alt}
           onError={() => setMissingAt(drawn)}
         />
