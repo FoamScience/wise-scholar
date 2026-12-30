@@ -88,8 +88,8 @@ def _quiz_shown(
 
 
 def _revisit_item(lesson: dict, item: int) -> dict | str | None:
-    """The claim or mistake a revisit's check is on, from its outline; None outside a revisit and in a copied one,
-    whose outline stayed behind; an error when unnamed."""
+    """The claim or mistake a revisit's check is on, from its outline; None outside a revisit and in one
+    without an outline; an error when unnamed."""
     if lesson["phase"] != "revisit":
         return None
     outline = next((b for b in db.blocks(lesson["id"]) if b["kind"] == "outline"), None)
