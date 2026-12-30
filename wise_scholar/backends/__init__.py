@@ -3,12 +3,14 @@ import secrets
 from pathlib import Path
 
 # "<backend>" or "<backend>/<model>", e.g. "claude/sonnet", "opencode/openrouter/qwen/qwen3.8-27b:free",
-# "agy/gemini-3.8-flash-high" or "anthropic/claude-sonnet-5-5".
+# "agy/gemini-3.8-flash-high", "anthropic/claude-sonnet-5-5" or "openai/<model>".
 AGENT = os.environ.get("WISE_SCHOLAR_AGENT", "claude")
 BACKEND, _, MODEL = AGENT.partition("/")
-BACKENDS = ("claude", "opencode", "agy", "anthropic")
+BACKENDS = ("claude", "opencode", "agy", "anthropic", "openai")
 if BACKEND not in BACKENDS:
-    raise SystemExit(f"WISE_SCHOLAR_AGENT must start with 'claude', 'opencode', 'agy' or 'anthropic', got {AGENT!r}")
+    raise SystemExit(f"WISE_SCHOLAR_AGENT must start with 'claude', 'opencode', 'agy', 'anthropic' or 'openai', got {AGENT!r}")
+if BACKEND == "openai" and not MODEL:
+    raise SystemExit("WISE_SCHOLAR_AGENT=openai needs a model: openai/<model>")
 
 # The port this server listens on; the backends point their MCP config at it, so several instances can run at once.
 PORT = int(os.environ.get("WISE_SCHOLAR_PORT", "8321"))

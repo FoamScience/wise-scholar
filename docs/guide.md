@@ -10,7 +10,8 @@ Everything the [README](../README.md) leaves out: prerequisites, backends, optio
   - [Claude Code](https://claude.com/claude-code), logged in (`claude` on your `PATH`), or
   - [opencode](https://opencode.ai) 2 or newer, with a provider configured (`opencode` on your `PATH`), or
   - the [Antigravity CLI](https://antigravity.google) 1.5 or newer, logged in with Google (`agy` on your `PATH`), or
-  - an Anthropic API key, or any server that speaks the Anthropic Messages API (a LiteLLM gateway, a local Ollama)
+  - an Anthropic API key, or any server that speaks the Anthropic Messages API (a LiteLLM gateway, a local Ollama), or
+  - an OpenAI API key, or any server that speaks the OpenAI chat completions API
 - [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`, Linux), for the sandbox that commands run in
 
 > [!NOTE]
@@ -57,7 +58,7 @@ docker compose up -d --build
 docker compose exec wise-scholar claude   # once: log Claude Code in; the login stays in the home volume
 ```
 
-The image holds the server, the web interface, the diagram renderer and Claude Code (`--build-arg AGENT_PACKAGES="@anthropic-ai/claude-code opencode-ai"` adds opencode, about 830 MB more; `AGENT_PACKAGES=""` leaves every agent CLI out, for the `anthropic` backend). The database and the course workspaces live in the `data` and `workspace` volumes. Compose publishes the server on `127.0.0.1:8321` (`WISE_SCHOLAR_PUBLISH` and `WISE_SCHOLAR_PORT` change that). Nothing signs anyone in: publish it on loopback or a tailnet address behind your own proxy, never on a public one. Compose passes on the settings of the table above from your environment or `.env`, except those that name paths or addresses (the container fixes them) and `WISE_SCHOLAR_SANDBOX`.
+The image holds the server, the web interface, the diagram renderer and Claude Code (`--build-arg AGENT_PACKAGES="@anthropic-ai/claude-code opencode-ai"` adds opencode, about 830 MB more; `AGENT_PACKAGES=""` leaves every agent CLI out, for the `anthropic` and `openai` backends). The database and the course workspaces live in the `data` and `workspace` volumes. Compose publishes the server on `127.0.0.1:8321` (`WISE_SCHOLAR_PUBLISH` and `WISE_SCHOLAR_PORT` change that). Nothing signs anyone in: publish it on loopback or a tailnet address behind your own proxy, never on a public one. Compose passes on the settings of the table above from your environment or `.env`, except those that name paths or addresses (the container fixes them) and `WISE_SCHOLAR_SANDBOX`. It also passes on `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `OPENAI_API_KEY` and `OPENAI_BASE_URL` when they are set; inside the container `localhost` is the container itself, so a model server on this machine needs another address.
 
 bubblewrap needs the container started with seccomp, AppArmor and the system paths unconfined, so it can make its namespaces and mount `/proc` for each command; it needs no capabilities, so `compose.yaml` drops them all and sets `no-new-privileges`. A container has no user systemd: the whole container gets the memory limit instead (`WISE_SCHOLAR_CONTAINER_MEMORY`, 6 GB by default, swap off) and 1,024 tasks, and when memory runs out the kernel stops a learner command before the server (the image has `choom`).
 
@@ -77,7 +78,7 @@ Reviews take three minutes at a time. A card with options takes one tap; any oth
 
 ## Choose the backend and model
 
-Set `WISE_SCHOLAR_AGENT` to `<backend>` or `<backend>/<model>`. The backend is `claude`, `opencode`, `agy` or `anthropic`.
+Set `WISE_SCHOLAR_AGENT` to `<backend>` or `<backend>/<model>`. The backend is `claude`, `opencode`, `agy`, `anthropic` or `openai`; `openai` always needs a model.
 
 ```bash
 make serve                                                              # Claude Code, its default model
@@ -87,6 +88,7 @@ WISE_SCHOLAR_AGENT='opencode/openrouter/openrouter/free' make serve   # opencode
 WISE_SCHOLAR_AGENT=agy/gemini-3.8-flash-high make serve               # Antigravity CLI, a model `agy models` lists
 WISE_SCHOLAR_AGENT=anthropic make serve                                 # Anthropic API, a model per kind
 WISE_SCHOLAR_AGENT=anthropic/claude-sonnet-5-5 make serve               # Anthropic API, one model
+WISE_SCHOLAR_AGENT=openai/<model> make serve                            # an OpenAI-compatible API
 ```
 
 The model must be able to call tools reliably.
@@ -110,7 +112,13 @@ ANTHROPIC_BASE_URL=http://localhost:11434 ANTHROPIC_API_KEY=ollama WISE_SCHOLAR_
 
 Start Ollama with `OLLAMA_CONTEXT_LENGTH=16384 ollama serve`: its default context of 4096 tokens is shorter than the prompt and tools of a turn, and it refuses such a request. A small local model calls the tools less reliably than Claude, so this checks that things work, not how well it teaches.
 
-A lesson left for longer than the agent's prompt cache lasts goes on in a fresh session that starts from what happened in it so far, instead of writing its whole history to the cache again. That is an hour, Claude Code's cache on a subscription; on an API key, Bedrock or Vertex it caches for five minutes, so set `CLAUDE_CODE_PROMPT_CACHE_TTL=5m` there. The `anthropic` backend caches for an hour and keeps a lesson in its session for 30 idle minutes.
+With `openai` the server calls the chat completions API the same way, for providers that speak only that: `OPENAI_API_KEY` is your key, and `OPENAI_BASE_URL` names another server than OpenAI's, with its `/v1` when it has one. A server of your own that takes no key needs only the address; with neither set the app starts, and each turn says that the key is missing. Sessions, tools and the limit of 25 requests are those of `anthropic`. A model that takes tool calls only over OpenAI's Responses API does not work. The model must accept images too: a tool that shows the tutor a picture (a learner's handwriting, a figure to redraw) leaves it in the session, and a model that refuses images then fails on every later turn of the lesson. No price is known for these models, so a turn records its tokens without a cost, and a server that reports no usage, or a reply cut off before it, records none. When the API refuses a request, the learner sees the status and error code; the rest is in the server log, except for a refused key.
+
+```bash
+OPENAI_BASE_URL=http://localhost:11434/v1 WISE_SCHOLAR_AGENT=openai/qwen3-vl:8b make serve
+```
+
+A lesson left for longer than the agent's prompt cache lasts goes on in a fresh session that starts from what happened in it so far, instead of writing its whole history to the cache again. That is an hour, Claude Code's cache on a subscription; on an API key, Bedrock or Vertex it caches for five minutes, so set `CLAUDE_CODE_PROMPT_CACHE_TTL=5m` there. The `anthropic` backend caches for an hour and keeps a lesson in its session for 30 idle minutes. So does `openai`, since OpenAI keeps a prompt cached for about that long; `CLAUDE_CODE_PROMPT_CACHE_TTL` changes neither.
 
 With `agy` the tutor runs in a home folder of its own, `data/agy-home/`, that links only your login from `~/.gemini`: your `GEMINI.md`, MCP servers, plugins and skills stay out of its sessions, which are kept there too. agy reports tokens but no price, so its usage shows no cost.
 

@@ -3,9 +3,10 @@ import json
 import os
 import re
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import NamedTuple
 
 import anthropic
 import httpx2
@@ -92,7 +93,8 @@ def cost(model: str, usage) -> float | None:
 class Usage:
     """A turn's tokens and cost over all its requests."""
 
-    def __init__(self):
+    def __init__(self, price: Callable[..., float | None]):
+        self.price = price
         self.models: list[str] = []
         self.used = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "cost": 0.0}
 
@@ -104,7 +106,7 @@ class Usage:
         self.used["output"] += u.output_tokens
         self.used["cache_read"] += u.cache_read_input_tokens or 0
         self.used["cache_write"] += u.cache_creation_input_tokens or 0
-        price = cost(message.model, u)
+        price = self.price(message.model, u)
         self.used["cost"] = None if price is None or self.used["cost"] is None else self.used["cost"] + price
 
     def report(self) -> dict | None:
@@ -129,6 +131,8 @@ def _result_content(result: CallToolResult) -> list[dict]:
 
 async def _call(tools: Client, block) -> dict:
     """The tool_result of one tool_use; a failed call answers as an error, so the model can recover."""
+    if not isinstance(block.input, dict):
+        return {"type": "tool_result", "tool_use_id": block.id, "is_error": True, "content": "the arguments are not a JSON object"}
     try:
         result = await tools.call_tool(block.name, block.input)
     except Exception as e:
@@ -186,57 +190,85 @@ def _shown(event) -> dict | None:
     return None
 
 
-async def _stream(
-    model: str, phase: str, listed: list, messages: list[dict], path: Path, usage: Usage, got: list
-) -> AsyncIterator[dict]:
-    """One request, its events as they stream; the final message goes into got, nothing when the turn asks again."""
+async def _stream(model: str, phase: str, listed: list, messages: list[dict], usage: Usage, got: list) -> AsyncIterator[dict]:
+    """One request, its events as they stream; the final message goes into got."""
     started = False
-    try:
-        async with _client.beta.messages.stream(**_request(model, phase, listed, messages)) as stream:
-            try:
-                async for event in stream:
-                    started = started or event.type == "message_start"
-                    if shown := _shown(event):
-                        yield shown
-            except httpx2.TransportError:
-                # What streamed before the cut is billed all the same.
-                if started:
-                    usage.add(stream.current_message_snapshot)
-                raise
-            got.append(await stream.get_final_message())
-    except anthropic.BadRequestError as e:
-        # A session grown past the model's context: its older turns go, and the turn asks again without them.
-        if not started and TOO_LONG.search(e.message) and _trim(messages):
-            _save(path, messages)
-            return
-        raise
+    async with _client.beta.messages.stream(**_request(model, phase, listed, messages)) as stream:
+        try:
+            async for event in stream:
+                started = started or event.type == "message_start"
+                if shown := _shown(event):
+                    yield shown
+        except httpx2.TransportError:
+            # What streamed before the cut is billed all the same.
+            if started:
+                usage.add(stream.current_message_snapshot)
+            raise
+        got.append(await stream.get_final_message())
 
 
-def _ended(message, calls: list, messages: list[dict], path: Path, usage: Usage) -> dict | None:
+def _too_long(e: Exception) -> bool:
+    return isinstance(e, anthropic.BadRequestError) and bool(TOO_LONG.search(e.message))
+
+
+def _failure(e: Exception) -> str:
+    if isinstance(e, anthropic.APIStatusError):
+        return f"the model API answered {e.status_code}: {e.message}"
+    return f"the model API could not be reached: {e}"
+
+
+class Provider(NamedTuple):
+    """What differs between the model APIs that share the turn below. A session keeps the Messages API's shape for all."""
+
+    stream: Callable[..., AsyncIterator[dict]]  # called like _stream
+    errors: tuple[type[Exception], ...]
+    failure: Callable[[Exception], str]  # what the learner reads when one of the errors ends the turn
+    too_long: Callable[[Exception], bool]  # whether an error refuses a session past the model's context
+    price: Callable[..., float | None]  # called like cost
+    cut: str  # what the learner reads when the reply hit the token limit
+
+
+# A stream cut off midway raises the transport's own error, not the SDK's.
+ANTHROPIC = Provider(
+    _stream, (anthropic.APIStatusError, anthropic.APIConnectionError, httpx2.TransportError), _failure, _too_long, cost,
+    f"the reply ran past {MAX_TOKENS} tokens",
+)
+
+
+def _ended(message, calls: list, messages: list[dict], path: Path, usage: Usage, cut: str) -> dict | None:
     """The turn.done a reply ends the turn with, None when the tools it called are to run."""
-    if message.stop_reason == "refusal":
+    error = {"refusal": "the model declined to answer", "max_tokens": cut}.get(message.stop_reason)
+    if calls and not error:
+        return None
+    if calls:
+        # These calls never run, and the API refuses a session that holds a call without its result.
+        messages.pop()
+    _save(path, messages)
+    return {"type": "turn.done", "ok": not error, "error": error, "usage": usage.report()}
+
+
+async def _ask(
+    provider: Provider, model: str, phase: str, listed: list, messages: list[dict], path: Path, usage: Usage, got: list
+) -> AsyncIterator[dict]:
+    """One request; got stays empty when the turn is to ask again."""
+    try:
+        async for event in provider.stream(model, phase, listed, messages, usage, got):
+            yield event
+    except provider.errors as e:
+        # A session grown past the model's context: its older turns go, and the turn asks again without them.
+        if not (provider.too_long(e) and _trim(messages)):
+            raise
         _save(path, messages)
-        return {"type": "turn.done", "ok": False, "error": "the model declined to answer", "usage": usage.report()}
-    if message.stop_reason == "max_tokens":
-        if calls:
-            # A tool call cut off mid-input never runs; the cut call stays out of the session.
-            messages.pop()
-        _save(path, messages)
-        return {"type": "turn.done", "ok": False, "error": f"the reply ran past {MAX_TOKENS} tokens", "usage": usage.report()}
-    if not calls:
-        _save(path, messages)
-        return {"type": "turn.done", "ok": True, "error": None, "usage": usage.report()}
-    return None
 
 
 async def _converse(
-    model: str, phase: str, tools: Client, messages: list[dict], path: Path, usage: Usage, token: str
+    provider: Provider, model: str, phase: str, tools: Client, messages: list[dict], path: Path, usage: Usage, token: str
 ) -> AsyncIterator[dict]:
     """Ask the model, run the tools it calls, and ask again until it ends its turn."""
     listed = [_tool(t) for t in (await tools.list_tools()).tools]
     for _ in range(MAX_ROUNDS):
         got: list = []
-        async for event in _stream(model, phase, listed, messages, path, usage, got):
+        async for event in _ask(provider, model, phase, listed, messages, path, usage, got):
             yield event
         if not got:
             continue
@@ -244,7 +276,7 @@ async def _converse(
         usage.add(message)
         messages.append({"role": "assistant", "content": [block.to_dict() for block in message.content]})
         calls = [block for block in message.content if block.type == "tool_use"]
-        if done := _ended(message, calls, messages, path, usage):
+        if done := _ended(message, calls, messages, path, usage, provider.cut):
             yield done
             return
         # One after another: the tools change the lesson, and the results go back together in one message.
@@ -260,7 +292,8 @@ async def _converse(
 
 
 async def run_turn(
-    prompt: str, *, session_id: str, resume: bool, name: str, cwd: Path, phase: str, token: str
+    prompt: str, *, session_id: str, resume: bool, name: str, cwd: Path, phase: str, token: str,
+    provider: Provider = ANTHROPIC,
 ) -> AsyncIterator[dict]:
     # name: unused here; a session is a file of messages, named by its id.
     path = _sessions(cwd) / f"{session_id}.json"
@@ -273,7 +306,7 @@ async def run_turn(
     yield {"type": "session.started", "session_id": session_id}
     messages.append({"role": "user", "content": prompt})
     _save(path, messages)
-    usage = Usage()
+    usage = Usage(provider.price)
     model = model_for(phase)
     events: asyncio.Queue[dict | None] = asyncio.Queue()
 
@@ -282,13 +315,10 @@ async def run_turn(
             async with _tools(token) as tools:
                 # Caught inside the MCP client: its task group would hand them on wrapped in an ExceptionGroup.
                 try:
-                    async for event in _converse(model, phase, tools, messages, path, usage, token):
+                    async for event in _converse(provider, model, phase, tools, messages, path, usage, token):
                         await events.put(event)
-                except anthropic.APIStatusError as e:
-                    await events.put({"type": "turn.done", "ok": False, "error": f"the model API answered {e.status_code}: {e.message}"[:500], "usage": usage.report()})
-                except (anthropic.APIConnectionError, httpx2.TransportError) as e:
-                    # A stream cut off midway raises the transport's own error, not the SDK's.
-                    await events.put({"type": "turn.done", "ok": False, "error": f"the model API could not be reached: {e}"[:500], "usage": usage.report()})
+                except provider.errors as e:
+                    await events.put({"type": "turn.done", "ok": False, "error": provider.failure(e)[:500], "usage": usage.report()})
         finally:
             events.put_nowait(None)
 

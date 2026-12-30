@@ -41,6 +41,11 @@ services:
       WISE_SCHOLAR_AGENT_ENV:
       WISE_SCHOLAR_MCP_SECRET:
       WISE_SCHOLAR_GITHUB_TOKEN:
+      ANTHROPIC_API_KEY:
+      ANTHROPIC_AUTH_TOKEN:
+      ANTHROPIC_BASE_URL:
+      OPENAI_API_KEY:
+      OPENAI_BASE_URL:
     volumes:
       - data:/app/data
       - workspace:/app/workspace
