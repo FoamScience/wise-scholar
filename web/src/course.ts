@@ -58,7 +58,7 @@ export function blockKey(block: Block): string {
 
 export type Block = { id: number; lesson_id: number; kind: string; markdown: string; data: unknown; created: string; position: number }
 export type Area = { title: string; holds: string; lacks: string }
-export type Concept = { id: number; module: string; title: string; known: number; mastery: number | null; kind: 'concept' | 'practice'; due: number; needs: number[]; placed_out: boolean; skipped: number; unwritten?: number }
+export type Concept = { id: number; module: string; title: string; known: number; mastery: number | null; kind: 'concept' | 'practice'; due: number; needs: number[]; placed_out: boolean; skipped: number; nothing_left?: boolean; unwritten?: number }
 export type Lesson = {
   id: number
   title: string
@@ -237,15 +237,37 @@ export function unitDone(concept: Concept, lesson: Lesson | undefined): boolean 
   return concept.placed_out || Boolean(concept.skipped) || Boolean(lesson?.blocks.some((b) => b.kind === 'done'))
 }
 
+/** Whether a replay's practice unit has nothing left to practise; one opened or asked about since the map was loaded is in progress. */
+function nothingLeft(concept: Concept, lesson: Lesson | undefined): boolean {
+  const begun = lesson && (concept.unwritten || lesson.messages.length > 0)
+  return Boolean(concept.nothing_left) && !begun
+}
+
+/** Whether a unit is still to study: not known, skipped, mastered or with nothing left. */
+function toStudy(concept: Concept, lesson: Lesson | undefined): boolean {
+  const passedBy = concept.known || concept.skipped || nothingLeft(concept, lesson)
+  return !passedBy && (concept.mastery ?? 0) < 2 / 3
+}
+
+/** The first unit still to study after a lesson's own. */
+function unitAfter(course: Pick<CourseDetail, 'concepts' | 'lessons'>, lesson: Lesson): Concept | undefined {
+  const later = course.concepts.slice(course.concepts.findIndex((c) => c.id === lesson.concept_id) + 1)
+  return later.find((c) => toStudy(c, course.lessons.find((l) => l.concept_id === c.id)))
+}
+
+/** Whether a module of the map is finished, as the server counts it: its units done or with nothing left, or its projects built. */
+export function moduleDone(units: Concept[], lessons: Lesson[], projects: Capstone[]): boolean {
+  const lessonOf = (c: Concept) => lessons.find((l) => l.concept_id === c.id)
+  return units.every((c) => unitDone(c, lessonOf(c)) || nothingLeft(c, lessonOf(c))) || (projects.length > 0 && projects.every((k) => k.done === k.milestones.length))
+}
+
 /** What the lesson pane shows around the cards: the plan in an interview, the card count, the next unit once this
  * one is finished, the working placeholder for an empty lesson, and whether it can be taken offline. */
-export function lessonView(course: Pick<CourseDetail, 'ranking' | 'concepts' | 'mode'>, lesson: Lesson) {
+export function lessonView(course: Pick<CourseDetail, 'ranking' | 'concepts' | 'mode' | 'lessons'>, lesson: Lesson) {
   const done = lesson.blocks.some((b) => b.kind === 'done')
   const showPlan = lesson.phase === 'interview' && course.ranking.length > 0
   const finished = lesson.concept_id !== null && done
-  const nextUnit = finished
-    ? course.concepts.slice(course.concepts.findIndex((c) => c.id === lesson.concept_id) + 1).find((c) => !c.known && !c.skipped && (c.mastery ?? 0) < 2 / 3)
-    : undefined
+  const nextUnit = finished ? unitAfter(course, lesson) : undefined
   const cards = lesson.blocks.filter((b) => b.kind !== 'outline').length
   // the summary card still to come keeps the total above the cards already shown
   const estimate = outlineOf(lesson)?.cards ?? lesson.cards

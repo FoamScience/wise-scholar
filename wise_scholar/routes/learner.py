@@ -644,7 +644,7 @@ REVIEW_MINUTES = 0.5
 
 
 def _to_study(unit: dict) -> bool:
-    return not unit["known"] and not unit["skipped"] and (unit["mastery"] or 0) < 2 / 3
+    return not unit["known"] and not unit["skipped"] and not unit["nothing_left"] and (unit["mastery"] or 0) < 2 / 3
 
 
 def _today_units(profile: int) -> list[dict]:
