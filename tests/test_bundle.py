@@ -26,6 +26,12 @@ def places(tmp_path, monkeypatch):
     db.conn.execute("DELETE FROM profiles WHERE id > ?", (last,))
 
 
+def _copied(course: int, topic: str) -> int:
+    """A copy of the course as a prepared one: no other course is copied."""
+    db.conn.execute("UPDATE courses SET mode = 'teacher' WHERE id = ?", (course,))
+    return db.copy_course(course, topic)["id"]
+
+
 def _authored(places) -> dict:
     """A course worked through by its author: a map, a lesson with every kind of block, answers, chat and files."""
     author = db.conn.execute("INSERT INTO profiles (name) VALUES (?)", (f"Author {uuid.uuid4().hex[:6]}",)).lastrowid
@@ -211,12 +217,6 @@ def test_a_version_leaves_out_the_cards_made_from_the_learners_corrected_text(pl
         db.update_error(e["id"], None, None, True)
     assert_left_out(a["course"])
 
-    copy = db.copy_course(a["course"], "Blade lofting again")["id"]
-    assert_left_out(copy)
-    [copied] = db.rows("SELECT id FROM lessons WHERE course_id = ? AND phase = 'placement'", copy)
-    [quiz] = db.blocks(copied["id"])
-    assert db.card(quiz["data"]["card_id"])["course_id"] == copy
-
 
 def _worked_blocks(a):
     """Every kind of answered card, with what the learner and the tutor's reply to them left on it."""
@@ -252,7 +252,7 @@ def _worked_blocks(a):
                                            "answer": "{}", "correct": False, "misplaced": ["x"], "due": "2031-01-01"})
 
 
-def test_a_version_and_a_copy_leave_out_what_the_learner_left_on_the_cards(places):
+def test_a_version_leaves_out_what_the_learner_left_on_the_cards(places):
     a = _authored(places)
     _worked_blocks(a)
     manifest, assets, _ = bundle.build(a["course"], notes="", licence="CC-BY-4.0", forkable=True, sources=[], source_dir=places["source_dir"])
@@ -275,10 +275,6 @@ def test_a_version_and_a_copy_leave_out_what_the_learner_left_on_the_cards(place
     played = bundle.install(reader, version_hash, m, assets, places["source_dir"])
     installed = [b for x in db.rows("SELECT id FROM lessons WHERE course_id = ?", played["id"]) for b in db.blocks(x["id"])]
     assert all(challenge.is_open(b["data"]) for b in installed if b["markdown"] in ("Write about lofting.", "Explain lofting.", "Loft a blade."))
-
-    copy = db.copy_course(a["course"], "Blade lofting worked")["id"]
-    copied = [b["data"] for x in db.rows("SELECT id FROM lessons WHERE course_id = ?", copy) for b in db.blocks(x["id"])]
-    assert "LEARNER" not in json.dumps(copied)
 
 
 def _measured_blocks(a, monkeypatch) -> dict[str, dict]:
@@ -320,7 +316,7 @@ def test_a_version_and_a_copy_hold_word_checks_readings_widgets_and_goals_as_the
     shipped = {b["kind"]: b["data"] for x in manifest["lessons"] for b in x["blocks"]}
     assert {k: shipped[k] for k in ("vocab", "reading", "widget")} == {k: posed[k] for k in ("vocab", "reading", "widget")}
 
-    copy = db.copy_course(a["course"], "Blade lofting measured")["id"]
+    copy = _copied(a["course"], "Blade lofting measured")
     copied = {b["kind"]: b["data"] for x in db.rows("SELECT id FROM lessons WHERE course_id = ?", copy) for b in db.blocks(x["id"])}
     assert {k: copied[k] for k in posed} == posed
 
@@ -892,8 +888,6 @@ def test_the_author_of_a_prepared_course_and_a_unit_taken_offline_hold_their_key
     # sent without an answer, the check waits for the tutor like any other
     asyncio.run(lessons_routes.send_batch(lesson, lessons_routes.Batch(answers=[])))
     assert "SECRET" not in json.dumps(app._lesson_view(lesson))
-    copied = _checks(_stored(_unit_lesson(db.copy_course(own, "Keys offline again")["id"])))
-    assert "SECRET" not in json.dumps(copied) and not _gives_away(copied["Why loft?"])
 
 
 @pytest.mark.parametrize("installed", ["now", "before"])
@@ -1137,10 +1131,9 @@ def test_only_the_unit_that_took_a_step_restarts_once_and_a_fork_leaves_the_reas
         assert REASON not in _rows_text(mine)
 
 
-@pytest.mark.parametrize("mode", ["learner", "teacher"])
-def test_a_copy_leaves_out_why_a_step_was_added(places, mode):
-    course = _grown_course(f"Grown copied {mode}", mode)
-    copy = db.copy_course(course, f"Grown copied {mode} (2)")["id"]
+def test_a_copy_leaves_out_why_a_step_was_added(places):
+    course = _grown_course("Grown copied", "teacher")
+    copy = db.copy_course(course, "Grown copied (2)")["id"]
     [row] = _outline_rows(copy, "Grown")
     assert (row["markdown"], json.loads(row["data"])) == (GROWN, FRESH)
     assert REASON not in _rows_text(copy) and REASON in _rows_text(course)
@@ -1257,7 +1250,7 @@ def _unit_hashes(course: int, places) -> dict[str, str]:
     return {u["title"]: u["hash"] for u in manifest["units"]}
 
 
-def test_a_version_an_install_a_copy_and_an_upgrade_hold_a_figure_without_its_answers(places, tmp_path, monkeypatch):
+def test_a_version_an_install_and_an_upgrade_hold_a_figure_without_its_answers(places, tmp_path, monkeypatch):
     from wise_scholar.routes import sharing as sharing_routes
 
     course, lesson, figure = _drawn_course("Answered", tmp_path, monkeypatch)
@@ -1274,9 +1267,7 @@ def test_a_version_an_install_a_copy_and_an_upgrade_hold_a_figure_without_its_an
     assert _figure(replayed)["data"]["svg"] == before["svg"] and _figure(replayed)["data"]["credits"] == [CELL]
     assert "SECRET" not in _rows_text(mine)
 
-    copy = db.copy_course(course, "Answered (2)")["id"]
-    assert _figure(_lesson_titled(copy, "Asked"))["data"] == before
-    assert "SECRET" not in _rows_text(copy) and db.block(figure)["data"] == answered
+    assert db.block(figure)["data"] == answered
 
     # the reader asks in turn, and a fork of their course leaves that out too
     came = _figure(replayed)["data"]
@@ -1300,10 +1291,11 @@ def test_figures_never_answered_ship_and_copy_as_they_are(places, tmp_path, monk
     with monkeypatch.context() as m:
         _ships_answers(m)
         assert [t for t, h in _unit_hashes(course, places).items() if h != hashes[t]] == ["Asked"]
-    copy = db.copy_course(course, f"Quiet {mode} (2)")["id"]
     quiet = _figure(_lesson_titled(course, "Quiet"))["data"]
     assert quiet["restored"] and quiet["board"] and "unanswered" not in quiet
-    assert _figure(_lesson_titled(copy, "Quiet"))["data"] == quiet
+    if mode == "teacher":
+        copy = db.copy_course(course, "Quiet teacher (2)")["id"]
+        assert _figure(_lesson_titled(copy, "Quiet"))["data"] == quiet
 
 
 def test_an_old_bundle_installs_as_it_came_and_its_unit_restarts_once_without_the_answer(places, tmp_path, monkeypatch):
@@ -1389,7 +1381,7 @@ def test_narration_written_after_an_answer_keeps_what_the_figure_had(places, tmp
     assert board.without_answers(db.block(figure)["data"]) == {k: v for k, v in before.items() if k != "board"}
 
 
-def test_a_drawing_gone_back_to_keeps_what_it_was_before_its_answers_and_a_copy_leaves_them_out_of_the_one_it_replaced(places, tmp_path, monkeypatch):
+def test_a_drawing_gone_back_to_keeps_what_it_was_before_its_answers(places, tmp_path, monkeypatch):
     import asyncio
 
     from wise_scholar.routes import blocks as blocks_routes
@@ -1404,9 +1396,6 @@ def test_a_drawing_gone_back_to_keeps_what_it_was_before_its_answers_and_a_copy_
     with monkeypatch.context() as m:
         _ships_answers(m)
         assert _unit_hashes(course, places) == hashes
-    copy = db.copy_course(course, "Redrawn (2)")["id"]
-    copied = _figure(_lesson_titled(copy, "Asked"))["data"]
-    assert copied["previous"] == before | {"caption": "The tilt"} and "SECRET" not in _rows_text(copy)
 
     blocks_routes.restore_figure(figure)
     mine, replayed = _imported(course, places, monkeypatch)
@@ -1539,7 +1528,7 @@ def _go_on(monkeypatch, board: int, *calls: tuple[int, str]) -> list[str]:
     return _turn(monkeypatch, lesson, f"/api/lessons/{lesson}/turns", {"text": "Go on."}, *calls)
 
 
-def test_a_version_an_install_a_copy_and_an_upgrade_hold_a_board_without_its_answers(places, ink, monkeypatch):
+def test_a_version_an_install_and_an_upgrade_hold_a_board_without_its_answers(places, ink, monkeypatch):
     from wise_scholar import obsidian
     from wise_scholar.routes import sharing as sharing_routes
 
@@ -1556,9 +1545,6 @@ def test_a_version_an_install_a_copy_and_an_upgrade_hold_a_board_without_its_ans
     assert "SECRET" not in _file(version, places) and _unit_hashes(course, places) == hashes
     came = _board(replayed)["data"]
     assert came == before | {"imported": True} and "SECRET" not in _rows_text(mine)
-
-    copy = db.copy_course(course, "Asked on a board (2)")["id"]
-    assert _board(_lesson_titled(copy, "Asked"))["data"] == before and "SECRET" not in _rows_text(copy)
 
     # the owner keeps their board as it was answered
     assert db.block(board)["data"] == answered == before | {k: answered[k] for k in ("script", "doc")} | {"unanswered": {k: before[k] for k in ("script", "doc")}}
@@ -1593,8 +1579,7 @@ def test_what_a_board_goes_on_with_after_an_answer_ships_unless_it_builds_on_the
     assert _go_on(monkeypatch, board, (board, BUILT_ON)) == extended
     data = db.block(board)["data"]
     assert data["script"] == WRITTEN + REPLY + MORE + BUILT_ON and data["unanswered"] == kept
-    copy = db.copy_course(course, "Continued after (2)")["id"]
-    assert _board(_lesson_titled(copy, "Asked"))["data"] == before | kept
+    assert _shipped_figure(bundle.publish(course, notes="", licence="CC-BY-SA-4.0", forkable=True, sources=[], **places)["hash"], places, kind="board") == before | kept
 
     # a wise-board that could not draw it just now is called again, so nothing is written before it can
     render = wiseboard.render
@@ -1639,7 +1624,7 @@ def test_a_question_whose_turn_wrote_no_answer_leaves_no_mark_on_its_board(place
     _go_on(monkeypatch, board, (board, MORE))
     data = db.block(board)["data"]
     assert data["script"] == WRITTEN + MORE and "unanswered" not in data
-    assert _board(_lesson_titled(db.copy_course(course, f"Unmarked {end} (2)")["id"], "Asked"))["data"] == data
+    assert _shipped_figure(bundle.publish(course, notes="", licence="CC-BY-SA-4.0", forkable=True, sources=[], **places)["hash"], places, kind="board") == data
 
 
 def test_only_the_board_asked_about_is_answered(places, ink, monkeypatch):
@@ -1671,8 +1656,9 @@ def test_boards_never_answered_ship_and_copy_as_they_are(places, ink, monkeypatc
         assert [t for t, h in _unit_hashes(course, places).items() if h != hashes[t]] == (["Asked"] if mode == "learner" else [])
     data = db.block(quiet)["data"]
     assert data["script"] == WRITTEN + MORE and "unanswered" not in data
-    copy = db.copy_course(course, f"Quiet board {mode} (2)")["id"]
-    assert _board(_lesson_titled(copy, "Quiet"))["data"] == data
+    if mode == "teacher":
+        copy = db.copy_course(course, "Quiet board teacher (2)")["id"]
+        assert _board(_lesson_titled(copy, "Quiet"))["data"] == data
 
 
 def test_the_same_content_packs_to_the_same_bytes_and_a_fork_credits_its_origin(places):
@@ -1690,8 +1676,8 @@ def test_the_same_content_packs_to_the_same_bytes_and_a_fork_credits_its_origin(
     _, forked, _ = bundle.unpack((places["store"] / f"{again['hash']}.zip").read_bytes())
     assert [c.model_dump() for c in forked.version.credits] == [{"topic": "Blade lofting", "version": version_hash, "number": 1}]
 
-    copied = db.copy_course(a["course"], "Blade lofting (2)")
-    assert [c["key"] for c in db.concepts(copied["id"])] == [c["key"] for c in db.concepts(a["course"])]
+    copy = _copied(a["course"], "Blade lofting (2)")
+    assert [c["key"] for c in db.concepts(copy)] == [c["key"] for c in db.concepts(a["course"])]
 
 
 def _zip(files: dict[str, bytes]) -> bytes:
@@ -2158,12 +2144,11 @@ def _left_as_the_old_code_did(course: int, original: int) -> None:
     db.set_block_data(variant["id"], {**variant["data"], "variant_of": original})
 
 
-@pytest.mark.parametrize("made", ["replay", "copy"])
-def test_a_variant_in_another_course_names_that_courses_own_task(places, made):
+def test_a_variant_in_a_replay_names_the_replays_own_task(places):
     from wise_scholar.tools import practice as practice_tools
 
-    a = _varied_course(f"Varied {made}")
-    mine = _replay(_version(a["course"], places), places) if made == "replay" else db.copy_course(a["course"], "Varied again")["id"]
+    a = _varied_course("Varied replay")
+    mine = _replay(_version(a["course"], places), places)
     card, got = _far_off(mine), _by_text(mine)
     assert _missed(mine) == MISS
     assert (db.card(a["card"])["due"][:4], db.card(card)["due"] < "2099") == ("2099", True)
@@ -2171,13 +2156,12 @@ def test_a_variant_in_another_course_names_that_courses_own_task(places, made):
     assert practice_tools.varied(mine) == {got["Loft two wires."]["id"]}
 
 
-@pytest.mark.parametrize("made", ["replay", "copy"])
 @pytest.mark.parametrize("gone", [False, True])
-def test_a_variant_left_naming_another_courses_task_never_reaches_it(places, made, gone):
+def test_a_variant_left_naming_another_courses_task_never_reaches_it(places, gone):
     from wise_scholar.tools import practice as practice_tools
 
-    a = _varied_course(f"Foreign {made} {gone}")
-    mine = _replay(_version(a["course"], places), places) if made == "replay" else db.copy_course(a["course"], "Foreign again")["id"]
+    a = _varied_course(f"Foreign {gone}")
+    mine = _replay(_version(a["course"], places), places)
     _left_as_the_old_code_did(mine, a["tasks"][0])
     if gone:
         db.delete_course(a["course"])
@@ -2192,8 +2176,8 @@ def test_a_task_deleted_from_the_course_keeps_its_variants_reveal_and_miss(place
     a = _varied_course("Deleted original")
     db.delete_block(a["tasks"][0])
     assert _missed(a["course"]) == MISS
-    assert "variant_of" not in _by_text(db.copy_course(a["course"], "Deleted original again")["id"])["Loft two other wires."]["data"]
     assert "variant_of" not in _by_text(_replay(_version(a["course"], places), places))["Loft two other wires."]["data"]
+    assert "variant_of" not in _by_text(_copied(a["course"], "Deleted original again"))["Loft two other wires."]["data"]
 
 
 @pytest.mark.parametrize("named", ["number", "unknown key", "odd"])
@@ -2342,7 +2326,7 @@ def test_a_version_names_a_varied_task_by_its_key_out_of_reach_of_edits(places):
     assert key not in bundle.texts(manifest, assets)["block", variant["key"]]
     assert bundle.apply_edit(manifest, assets, {"target": "block", "ref": variant["key"], "old": "o", "new": "0"})
     assert (variant["markdown"], variant["data"]["variant_of"]) == ("L0ft tw0 0ther wires.", key)
-    copy = db.copy_course(a["course"], "Varied edits again")["id"]
+    copy = _copied(a["course"], "Varied edits again")
     again, _, _ = bundle.build(copy, notes="", licence="CC-BY-4.0", forkable=True, sources=[], source_dir=places["source_dir"])
     plain, _, _ = bundle.build(a["course"], notes="", licence="CC-BY-4.0", forkable=True, sources=[], source_dir=places["source_dir"])
     assert [u["hash"] for u in again["units"]] == [u["hash"] for u in plain["units"]]
@@ -2520,10 +2504,9 @@ def test_only_the_unit_whose_reading_took_a_word_restarts_once(places, monkeypat
         assert _reading_row(mine)[1]["added"] == []
 
 
-@pytest.mark.parametrize("mode", ["learner", "teacher"])
-def test_a_copy_starts_without_the_words_saved_in_the_original(places, mode):
-    course = _read_course(f"Words copied {mode}", mode)
-    copy = db.copy_course(course, f"Words copied {mode} (2)")["id"]
+def test_a_copy_starts_without_the_words_saved_in_the_original(places):
+    course = _read_course("Words copied", "teacher")
+    copy = db.copy_course(course, "Words copied (2)")["id"]
     block, data = _reading_row(copy)
     assert data == POSED and _reading_row(course)[1]["added"] == ["Brot"]
     assert _word_cards(copy) == [("brot", False, "")]

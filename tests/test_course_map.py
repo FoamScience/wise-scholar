@@ -69,7 +69,6 @@ def test_placement_records_each_area_and_a_retake_replaces_them(monkeypatch):
     prompt = app._turn_prompt(db.lesson(placement), "[event] x")
     assert "[known] (this course) Placement check, by area: Topology: has walks shapes, ends at nothing within the course; Healing: has nothing yet" in prompt
     assert app._course(course)["areas"][0]["title"] == "Topology"
-    assert db.placement_areas(db.copy_course(course, "OCCT again")["id"]) == db.placement_areas(course)
 
     db.set_concepts(course, [{"title": "Basics", "concepts": ["Shapes"], "known": []}])
     lines = []
@@ -80,12 +79,11 @@ def test_placement_records_each_area_and_a_retake_replaces_them(monkeypatch):
     assert [a["title"] for a in db.placement_areas(course)] == ["Transforms", "Healing"]
 
 
-def test_units_record_what_they_build_on_and_old_maps_get_it_once(monkeypatch):
+def test_units_record_what_they_build_on():
     import asyncio
 
     from wise_scholar import app
     from wise_scholar.tools import course_plan as plan_tools
-    from wise_scholar.routes import courses as courses_routes
 
     who = db.conn.execute("INSERT INTO profiles (name) VALUES ('Linked')").lastrowid
     course = db.create_course("Impellers", who)["id"]
@@ -115,10 +113,19 @@ def test_units_record_what_they_build_on_and_old_maps_get_it_once(monkeypatch):
     assert revised == "shown"
     view = {c["title"]: c["needs"] for c in db.concept_view(course)}
     assert view["Fuse"] == [ids["Revolve"]] and view["Loft 2"] == [ids["Thickness"]] and view["Thickness"] == [ids["Camber"]]
+    db.conn.execute("UPDATE courses SET mode = 'teacher' WHERE id = ?", (course,))
     copied = db.copy_course(course, "Impellers again")["id"]
     assert sorted(len(c["needs"]) for c in db.concept_view(copied) if c["kind"] == "concept") == [0, 0, 1, 1, 1] and db.course(copied)["prerequisites"] == 1
 
-    # A map from before prerequisites: worked out once in the interview's session, nothing started after that.
+
+def test_a_map_from_before_prerequisites_gets_them_once_in_the_interviews_session(monkeypatch):
+    import asyncio
+
+    from wise_scholar import app
+    from wise_scholar.tools import course_plan as plan_tools
+    from wise_scholar.routes import courses as courses_routes
+
+    who = db.conn.execute("INSERT INTO profiles (name) VALUES ('Linked later')").lastrowid
     old = db.create_course("Old map", who)["id"]
     db.set_concepts(old, [{"title": "M", "concepts": ["a", "b"], "known": []}])
     started = []
@@ -194,13 +201,28 @@ def test_a_course_map_is_revised_in_place_and_started_units_keep_their_work():
     assert [(k["title"], k["module"]) for k in db.capstones(course)] == [("Project three", "All")]
 
 
+def test_a_question_keeps_its_translation_when_it_has_one():
+    import asyncio
+
+    from wise_scholar import quiz
+    from wise_scholar.tools import quizzes as quiz_tools
+
+    who = db.conn.execute("INSERT INTO profiles (name) VALUES ('Translated')").lastrowid
+    placement = db.create_lesson(db.create_course("Chemistry", who)["id"], "Placement", "placement")
+    asyncio.run(quiz_tools.pose_quiz(placement, "Nenne ein Edelgas.", "open", "Helium", "", translation=" Name a noble gas. "))
+    asyncio.run(quiz_tools.pose_quiz(placement, "Name a metal.", "open", "Iron", ""))
+    translated, plain = db.blocks(placement)
+    assert translated["data"]["translation"] == "Name a noble gas." and "translation" not in plain["data"]
+    assert quiz.public(db.card(translated["data"]["card_id"]))["translation"] == "Name a noble gas."
+
+
 def test_placement_choice_offers_i_dont_know_as_a_miss_that_stays_out_of_calibration(monkeypatch):
     import asyncio
 
     import pytest
     from fastapi import HTTPException
 
-    from wise_scholar import app, history, quiz as quiz_module
+    from wise_scholar import app, history
     from wise_scholar.tools import quizzes as quiz_tools
     from wise_scholar.routes import blocks as blocks_routes, learner as learner_routes
 
@@ -225,19 +247,32 @@ def test_placement_choice_offers_i_dont_know_as_a_miss_that_stays_out_of_calibra
     assert history._line(db.block(quiz["id"])) == "quiz: Valence of carbon? -> did not know"
     with pytest.raises(HTTPException) as twice:
         asyncio.run(blocks_routes.dont_know_quiz(quiz["id"]))
-    assert twice.value.detail == "already answered"
+    assert twice.value.detail == "already answered" and len(turns) == 1
 
-    asyncio.run(quiz_tools.pose_quiz(placement, "Nenne ein Edelgas.", "open", "Helium", "", translation=" Name a noble gas. "))
-    translated = db.blocks(placement)[-1]
-    assert translated["data"]["translation"] == "Name a noble gas." and "translation" not in quiz["data"]
-    assert quiz_module.public(db.card(translated["data"]["card_id"]))["translation"] == "Name a noble gas."
-    lesson = db.create_lesson(course, "Bonds", "lesson")
+
+def test_only_a_placement_choice_takes_i_dont_know(monkeypatch):
+    import asyncio
+
+    import pytest
+    from fastapi import HTTPException
+
+    from wise_scholar import app
+    from wise_scholar.tools import quizzes as quiz_tools
+    from wise_scholar.routes import blocks as blocks_routes
+
+    turns = []
+    monkeypatch.setattr(app, "_start_turn", lambda lesson, line, then=None: turns.append(line))
+    who = db.conn.execute("INSERT INTO profiles (name) VALUES ('Sure')").lastrowid
+    course = db.create_course("Chemistry", who)["id"]
+    placement, lesson = db.create_lesson(course, "Placement", "placement"), db.create_lesson(course, "Bonds", "lesson")
+    asyncio.run(quiz_tools.pose_quiz(placement, "Nenne ein Edelgas.", "open", "Helium", ""))
+    five = ["1", "2", "3", "4", "5"]
     assert asyncio.run(quiz_tools.pose_quiz(lesson, "Valence of carbon?", "choice", "4", "", pretest=True, options=five)).startswith("shown")
     for block in (db.blocks(placement)[-1], db.blocks(lesson)[-1]):
         with pytest.raises(HTTPException) as refused:
             asyncio.run(blocks_routes.dont_know_quiz(block["id"]))
         assert refused.value.status_code == 409 and db.block(block["id"])["data"]["answer"] is None
-    assert len(turns) == 1
+    assert turns == []
 
 
 def test_placement_length_follows_the_hours_ahead_and_numbers_its_questions(monkeypatch):

@@ -1,4 +1,4 @@
-"""A teach-back's grade counts toward mastery in a replay, a fork and a copy as it does in its author's course."""
+"""A teach-back's grade counts toward mastery in a replay and a fork as it does in its author's course."""
 import asyncio
 import io
 import json
@@ -155,16 +155,6 @@ def test_an_upgrade_keeps_a_kept_units_grade_and_a_restarted_units_teachback_cou
     assert db.card(_teachback(replay)["data"]["card_id"])["course_id"] == replay
     _solve(replay)
     assert _mastery(replay)[0] == 1.0
-
-
-@pytest.mark.parametrize("before", [False, True])
-def test_a_copy_of_a_replay_counts_its_own_teachback(shelf, before):
-    replay = _replay(_authored())
-    if before:
-        _as_installed_before(replay)
-    copy = db.copy_course(replay, "A copied replay")["id"]
-    _solve(copy)
-    assert _mastery(copy) == [1.0, None] and _mastery(replay) == [None, None]
 
 
 def test_a_duplicated_prepared_course_ships_its_own_teachback(shelf):

@@ -243,6 +243,7 @@ def test_a_course_with_a_map_gets_one_cover_drawn_out_of_sight_and_kept_with_its
     assert asyncio.run(courses_routes.draw_cover(course)) == {"started": False}
     listed = next(c for c in courses_routes.list_courses(who) if c["id"] == course)
     assert listed["cover"] == 1 and listed["cover_alt"] == "A volute pump." and app._course(course)["cover"] == 1
+    db.conn.execute("UPDATE courses SET mode = 'teacher' WHERE id = ?", (course,))
     assert db.course(db.copy_course(course, "Pumps again")["id"])["cover_alt"] == "A volute pump."
     with pytest.raises(HTTPException, match="no cover"):
         courses_routes.get_cover(db.create_course("Bare", who)["id"])

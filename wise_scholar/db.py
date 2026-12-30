@@ -956,48 +956,30 @@ def _copy_cards(course_id: int, new_id: int, concept_map: dict[int, int]) -> dic
     return card_map
 
 
-_SKIP = object()
-
-
-def _copied_data(b: dict, concept_map: dict[int, int], card_map: dict[int, int], authored: bool):
-    """What a block's data is in the copy, _SKIP for a block the copy leaves out."""
+def _copied_data(b: dict, card_map: dict[int, int]) -> dict | None:
+    """What a block's data is in the copy."""
     from . import board  # it draws with art, which reads this module
 
-    data = _fresh(json.loads(b["data"]), authored) if b["data"] else None
-    if b["kind"] == "outline" and data:
-        if "items" in data:
-            return _SKIP  # a revisit's outline is the learner's open mistakes and shaky claims
+    if not b["data"]:
+        return None
+    data = _fresh(json.loads(b["data"]), authored=True)
+    if b["kind"] == "outline":
         b["markdown"] = ticked_as_at(b["markdown"], data)
-    if b["kind"] == "quiz" and data and not authored:
-        data = keyless(data)
-    if b["kind"] in ("figure", "board") and data:
-        data = board.without_answers(data, authored)
-    if data and data.get("card_id") is not None:
-        if data["card_id"] not in card_map:
-            return _SKIP  # a block on a card that stays behind
-        data = {**data, "card_id": card_map[data["card_id"]]}
-    if data:
-        _unlink(data, b["kind"], concept_map)
+    if b["kind"] in ("figure", "board"):
+        data = board.without_answers(data, authored=True)
+    if data.get("card_id") is not None:
+        data["card_id"] = card_map[data["card_id"]]
+    data.pop("variant_of", None)
     return data
 
 
-def _unlink(data: dict, kind: str, concept_map: dict[int, int]) -> None:
-    for field in ("variant_of", "revisit_error", "revisit_claim"):
-        data.pop(field, None)
-    if kind == "quiz" and (unit := data.pop("unit", None)) in concept_map:
-        data["unit"] = concept_map[unit]
-
-
-def _copy_blocks(old_lesson: int, lesson_id: int, concept_map: dict[int, int], card_map: dict[int, int], authored: bool) -> dict[int, int]:
-    """The map of old to new block ids. A variant's original is left out: _copy_lessons sets it once every block is copied.
-    So is what a revisit's check is on: the mistakes and claims stay with the learner."""
+def _copy_blocks(old_lesson: int, lesson_id: int, card_map: dict[int, int]) -> dict[int, int]:
+    """The map of old to new block ids. A variant's original is left out: _copy_lessons sets it once every block is copied."""
     block_map = {}
     for b in rows("SELECT * FROM blocks WHERE lesson_id = ? ORDER BY position, id", old_lesson):
         if b["kind"] in ("podcast", "network"):
             continue  # audio and consent belong to the original
-        data = _copied_data(b, concept_map, card_map, authored)
-        if data is _SKIP:
-            continue
+        data = _copied_data(b, card_map)
         copied = conn.execute(
             "INSERT INTO blocks (lesson_id, kind, markdown, data, created, key) VALUES (?, ?, ?, ?, ?, ?)",
             (lesson_id, b["kind"], b["markdown"], json.dumps(data) if data else None, b["created"], b["key"]),
@@ -1007,7 +989,7 @@ def _copy_blocks(old_lesson: int, lesson_id: int, concept_map: dict[int, int], c
     return block_map
 
 
-def _copy_lessons(course_id: int, new_id: int, concept_map: dict[int, int], card_map: dict[int, int], authored: bool) -> None:
+def _copy_lessons(course_id: int, new_id: int, concept_map: dict[int, int], card_map: dict[int, int]) -> None:
     from . import bundle  # it reads this module
 
     block_map = {}
@@ -1018,7 +1000,7 @@ def _copy_lessons(course_id: int, new_id: int, concept_map: dict[int, int], card
             "INSERT INTO lessons (course_id, title, phase, concept_id, session_id, key) VALUES (?, ?, ?, ?, ?, ?)",
             (new_id, lesson_row["title"], lesson_row["phase"], concept_map.get(lesson_row["concept_id"]), str(uuid.uuid4()), lesson_row["key"]),
         ).lastrowid
-        block_map |= _copy_blocks(lesson_row["id"], lesson_id, concept_map, card_map, authored)
+        block_map |= _copy_blocks(lesson_row["id"], lesson_id, card_map)
         conn.executemany(
             "INSERT INTO messages (lesson_id, role, text, created) VALUES (?, ?, ?, ?)",
             [(lesson_id, m["role"], m["text"], m["created"]) for m in rows("SELECT * FROM messages WHERE lesson_id = ? ORDER BY id", lesson_row["id"])],
@@ -1044,7 +1026,7 @@ def _copy_sources(course_id: int, new_id: int) -> dict[int, int]:
 
 
 def copy_course(course_id: int, topic: str) -> dict:
-    """A new course with the same plan: scope, map, projects, lessons with their cards, blocks and chat, materials
+    """A prepared course again, with the same plan: scope, map, projects, lessons with their cards, blocks and chat, materials
     and course facts. Nothing of the record that measures a learner comes along: answers, reviews, mistakes, the
     command log; and every lesson gets a fresh agent session. Returns the new course with a map of old to new source ids."""
     conn.execute("BEGIN IMMEDIATE")
@@ -1052,6 +1034,8 @@ def copy_course(course_id: int, topic: str) -> dict:
         old = course(course_id)
         if not old:
             raise ValueError("no such course")
+        if old["mode"] != "teacher":
+            raise ValueError("only a prepared course can be copied")
         slug = _free_slug(topic)
         new_id = conn.execute(
             "INSERT INTO courses (topic, slug, profile_id, mechanism, level, lang, ranking, details, hours, started, mode, placement, prerequisites, cover, cover_alt, practice, kind) "
@@ -1060,14 +1044,10 @@ def copy_course(course_id: int, topic: str) -> dict:
              old["details"], old["hours"], old["started"], old["mode"], old["placement"], old["prerequisites"], old["cover"], old["cover_alt"], old["practice"],
              old["kind"]),
         ).lastrowid
-        conn.execute(
-            "INSERT INTO placement_areas (course_id, position, title, holds, lacks) "
-            "SELECT ?, position, title, holds, lacks FROM placement_areas WHERE course_id = ?", (new_id, course_id),
-        )
         concept_map = _copy_concepts(course_id, new_id)
         _copy_capstones(course_id, new_id, concept_map)
         card_map = _copy_cards(course_id, new_id, concept_map)
-        _copy_lessons(course_id, new_id, concept_map, card_map, old["mode"] == "teacher")
+        _copy_lessons(course_id, new_id, concept_map, card_map)
         conn.executemany(
             "INSERT INTO facts (course_id, text, profile_id) VALUES (?, ?, ?)",
             [(new_id, f["text"], f["profile_id"]) for f in rows("SELECT * FROM facts WHERE course_id = ?", course_id)],

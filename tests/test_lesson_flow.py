@@ -231,7 +231,6 @@ def test_a_learner_back_at_an_unfinished_unit_after_three_days_gets_a_recap(monk
 
 def test_a_unit_outline_counts_its_steps_and_takes_one_added_step_with_a_reason():
     import asyncio
-    import json
 
     from wise_scholar import app
     from wise_scholar.tools import lesson_flow as flow_tools
@@ -272,9 +271,6 @@ def test_a_unit_outline_counts_its_steps_and_takes_one_added_step_with_a_reason(
     for _ in range(3):
         run(flow_tools.step_done(fourth))
     assert run(flow_tools.set_outline(fourth, ["a", "b", "c", "d"], "r")) == "refused: every step is already done"
-    copy = db.copy_course(course, "OCaml again")["id"]
-    copied = [b for b in db.rows("SELECT b.data FROM blocks b JOIN lessons l ON l.id = b.lesson_id WHERE l.course_id = ? AND b.kind = 'outline'", copy)]
-    assert copied and all(json.loads(b["data"])["at"] == 0 for b in copied)  # the copy starts the steps afresh
     other = db.create_lesson(course, "Plan", "interview", None)
     assert run(flow_tools.set_outline(other, ["a", "b", "c"])) == "error: only a unit lesson has an outline"
     third = db.create_lesson(course, "Again", "lesson", db.concepts(course)[0]["id"])
