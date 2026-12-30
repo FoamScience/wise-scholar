@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import i18n from '../src/i18n.ts'
-import { unitDone } from '../src/course.ts'
-import type { Block, Concept, Lesson } from '../src/course.ts'
+import { moduleDone, unitDone } from '../src/course.ts'
+import type { Block, Capstone, Concept, Lesson } from '../src/course.ts'
 import { conceptStats } from '../src/mapStats.ts'
 
 const block = (id: number, kind: string): Block => ({ id, lesson_id: 1, kind, markdown: '', data: null, created: '', position: id })
@@ -24,4 +24,19 @@ test('a known unit whose lesson was begun is done only once that lesson is finis
   assert.equal(unitDone(begun, lesson('prose', 'done')), true)
   assert.equal(unitDone(concept({ known: 1, placed_out: true }), undefined), true)
   assert.equal(unitDone(concept(), undefined), false)
+})
+
+test('a module is finished with a practice unit that has nothing left, whose own row still says not started', async () => {
+  await i18n.changeLanguage('en')
+  const known = concept({ id: 1, known: 1, placed_out: true })
+  const spent = concept({ id: 2, kind: 'practice', nothing_left: true, unwritten: 1 })
+  const opened = { ...lesson(), id: 2, concept_id: 2 }
+  assert.equal(moduleDone([known, spent], [], []), true)
+  assert.equal(unitDone(spent, undefined), false)
+  assert.equal(conceptStats(spent, undefined, i18n.t), 'not started')
+  assert.equal(moduleDone([known, spent], [opened], []), false)
+  assert.equal(moduleDone([known, { ...spent, nothing_left: false }], [], []), false)
+  const project = { done: 1, milestones: [{}] } as Capstone
+  assert.equal(moduleDone([concept()], [], [project]), true)
+  assert.equal(moduleDone([concept()], [], [{ ...project, done: 0 }]), false)
 })

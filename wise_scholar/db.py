@@ -1232,9 +1232,9 @@ def concepts(course_id: int) -> list[dict]:
 def concept_view(course_id: int) -> list[dict]:
     """Concepts with their mastery: the share of right latest answers, or full for a concept placed out; a practice
     unit is full once its lesson is finished. due counts the concept's review cards due now; placed_out is whether the
-    unit counts as done without its lesson finished (see placed_out)."""
+    unit counts as done without its lesson finished (see passed_by); nothing_left, whether it is a spent practice unit."""
     units = concepts(course_id)
-    placed = placed_out(course_id, units)
+    placed, spent = passed_by(course_id, units)
     mastery = concept_mastery(course_id)
     due = {r["concept_id"]: r["n"] for r in rows(
         "SELECT concept_id, COUNT(*) AS n FROM cards WHERE course_id = ? AND due <= ? GROUP BY concept_id",
@@ -1246,7 +1246,8 @@ def concept_view(course_id: int) -> list[dict]:
     edges = needs(course_id)
     return [
         {**c, "mastery": (1.0 if c["id"] in finished else None) if c["kind"] == "practice" else mastery.get(c["id"], 1.0 if c["known"] else None),
-         "due": due.get(c["id"], 0), "needs": edges.get(c["id"], []), "placed_out": c["id"] in placed}
+         "due": due.get(c["id"], 0), "needs": edges.get(c["id"], []), "placed_out": c["id"] in placed,
+         "nothing_left": c["id"] in spent}
         for c in units
     ]
 
@@ -2554,15 +2555,26 @@ def begun_units(course_id: int) -> set[int]:
     return begun
 
 
+def passed_by(course_id: int, units: list[dict]) -> tuple[set[int], set[int]]:
+    """The units that count as done without being finished, less those the learner began: the ones placed out, which are
+    marked known, and a replay's spent practice units, whose covered units are all marked known."""
+    known = {u["id"] for u in units if u["known"]}
+    if not known:
+        return set(), set()
+    begun = begun_units(course_id)
+    scopes = _practice_scopes(units) if _is_replay(course_id) else []
+    spent = {unit["id"] for unit, covered in scopes if covered and all(c["known"] for c in covered)}
+    return known - begun, spent - begun
+
+
 def placed_out(course_id: int, units: list[dict]) -> set[int]:
     """The course's units marked known that the learner did not begin."""
-    known = {u["id"] for u in units if u["known"]}
-    return known - begun_units(course_id) if known else known
+    return passed_by(course_id, units)[0]
 
 
 def course_finished(course_id: int) -> str | None:
-    """When a learner's course was finished, or None while it is not: every module is done, its units finished or
-    placed out, or all its projects built. The time is when its last unit was finished."""
+    """When a learner's course was finished, or None while it is not: every module is done, its units finished,
+    placed out, skipped or spent practice, or all its projects built. The time is when its last unit was finished."""
     course = row("SELECT mode FROM courses WHERE id = ?", course_id)
     units = concepts(course_id)
     if not course or course["mode"] == "teacher" or not units:
@@ -2571,9 +2583,9 @@ def course_finished(course_id: int) -> str | None:
         "SELECT l.concept_id, MIN(b.created) AS at FROM lessons l JOIN blocks b ON b.lesson_id = l.id "
         "WHERE l.course_id = ? AND l.concept_id IS NOT NULL AND b.kind = 'done' GROUP BY l.concept_id", course_id,
     )}
-    placed = placed_out(course_id, units)
+    placed, spent = passed_by(course_id, units)
     projects = capstones(course_id)
-    if not all(_module_done(module, units, finished, placed, projects) for module in dict.fromkeys(u["module"] for u in units)):
+    if not all(_module_done(module, units, finished, placed | spent, projects) for module in dict.fromkeys(u["module"] for u in units)):
         return None
     return max(finished.values(), default=None) or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 

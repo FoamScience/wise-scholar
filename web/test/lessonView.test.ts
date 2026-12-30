@@ -9,7 +9,7 @@ const block = (id: number, kind: string, data: unknown = null): Block => ({ id, 
 const concept = (id: number, extra: Partial<Concept> = {}): Concept => ({ id, module: 'M', title: `U${id}`, known: 0, mastery: null, kind: 'concept', due: 0, needs: [], placed_out: false, skipped: 0, ...extra })
 const lesson = (extra: Partial<Lesson> = {}): Lesson => ({ id: 1, title: '', phase: 'lesson', concept_id: 1, messages: [], blocks: [], running: false, ...extra })
 const course = (extra: Partial<CourseDetail> = {}) =>
-  ({ ranking: [], concepts: [concept(1), concept(2, { known: 1 }), concept(3, { mastery: 1 }), concept(4)], mode: 'learner', ...extra }) as CourseDetail
+  ({ ranking: [], lessons: [], concepts: [concept(1), concept(2, { known: 1 }), concept(3, { mastery: 1 }), concept(4)], mode: 'learner', ...extra }) as CourseDetail
 
 test('an interview shows the plan once the tutor ranked approaches, and is empty until then', () => {
   const interview = lesson({ phase: 'interview', concept_id: null })
@@ -74,4 +74,16 @@ test('a skipped practice unit counts as done, says so on the map, and the next u
   assert.equal(conceptStats(skipped, undefined, i18n.t), 'skipped')
   const done = lesson({ blocks: [block(1, 'done')] })
   assert.equal(lessonView(course({ concepts: [concept(1), skipped, concept(3)] }), done).nextUnit?.id, 3)
+})
+
+test('the next unit passes by a practice unit with nothing left, but not one begun since the map was loaded', () => {
+  const done = lesson({ blocks: [block(1, 'done')] })
+  const next = (practice: Partial<Concept>, lessons: Lesson[] = []) =>
+    lessonView(course({ concepts: [concept(1), concept(2, { kind: 'practice', ...practice }), concept(3)], lessons }), done).nextUnit?.id
+  const theirs = lesson({ id: 2, phase: 'practice', concept_id: 2 })
+  assert.equal(next({ nothing_left: false }), 2)
+  assert.equal(next({ nothing_left: true }), 3)
+  assert.equal(next({ nothing_left: true }, [theirs]), 3)
+  assert.equal(next({ nothing_left: true, unwritten: 1 }, [theirs]), 2)
+  assert.equal(next({ nothing_left: true }, [{ ...theirs, messages: [{} as Lesson['messages'][number]] }]), 2)
 })

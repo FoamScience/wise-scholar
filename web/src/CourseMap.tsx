@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
-import { type Concept, type CourseDetail, type Lesson, practiceTitle, unitDone } from './course'
+import { type Concept, type CourseDetail, type Lesson, moduleDone, practiceTitle, unitDone } from './course'
 import { conceptStats } from './mapStats'
 import { day } from './i18n'
 import { type Source, SourcesPanel } from './Sources'
@@ -158,7 +158,7 @@ export function ModuleGroup(props: UnitProps & { units: Concept[]; toggled: bool
   const module = units[0].module
   const lessonOf = (c: Concept) => course.lessons.find((l) => l.concept_id === c.id)
   const projects = course.capstones.filter((k) => k.module === module)
-  const finished = units.every((c) => unitDone(c, lessonOf(c))) || (projects.length > 0 && projects.every((k) => k.done === k.milestones.length))
+  const finished = moduleDone(units, course.lessons, projects)
   const started = units.some((c) => lessonOf(c) || unitDone(c, lessonOf(c)))
   // a finished or untouched module folds away; the one holding the open lesson stays open
   const open = props.toggled ?? (units.some((c) => lessonOf(c)?.id === props.current) || (started && !finished))
