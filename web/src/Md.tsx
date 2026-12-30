@@ -44,6 +44,35 @@ function Citation({ id, children }: { id: string; children: ReactNode }) {
   )
 }
 
+/** What using a `#part-` term does besides lighting the part, where that is anything (the chat). */
+export const PartUse = createContext<((term: Element) => void) | null>(null)
+
+function PartTerm({ id, children }: { id: string; children: ReactNode }) {
+  const use = useContext(PartUse)
+  if (!use)
+    return (
+      <span className="term" data-ref={id} tabIndex={0}>
+        {children}
+      </span>
+    )
+  return (
+    <span
+      className="term"
+      role="button"
+      data-ref={id}
+      tabIndex={0}
+      onClick={(e) => use(e.currentTarget)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return
+        e.preventDefault()
+        use(e.currentTarget)
+      }}
+    >
+      {children}
+    </span>
+  )
+}
+
 // `[term](#part-id)` names a part of a figure in the lesson: the term and the part light up together (see parts.ts).
 function Link(props: ComponentProps<'a'>) {
   const { href, children, node: _, ...rest } = props as ComponentProps<'a'> & { node?: unknown }
@@ -65,12 +94,7 @@ function Link(props: ComponentProps<'a'>) {
       </span>
     )
   const part = href?.match(/^#part-([-\w]+)$/)?.[1]
-  if (part)
-    return (
-      <span className="term" data-ref={part} tabIndex={0}>
-        {children}
-      </span>
-    )
+  if (part) return <PartTerm id={part}>{children}</PartTerm>
   return (
     <a href={href} {...rest}>
       {children}

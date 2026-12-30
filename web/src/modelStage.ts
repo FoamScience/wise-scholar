@@ -62,9 +62,9 @@ export function tint(mesh: Three.Mesh, part: number | null, picked: number | nul
   }
 }
 
-/** A mesh no part owns is always drawn. */
-export function drawn(part: number | null, hidden: number[]) {
-  return part === null || !hidden.includes(part)
+/** A mesh no part owns is always drawn, and so is the part picked out, hidden or not. */
+export function drawn(part: number | null, hidden: number[], picked: number | null) {
+  return part === null || part === picked || !hidden.includes(part)
 }
 
 export async function build(canvas: HTMLCanvasElement, url: string, parts: Part[], onPick: (part: number | null) => void, signal: AbortSignal) {
@@ -144,7 +144,7 @@ export async function build(canvas: HTMLCanvasElement, url: string, parts: Part[
   const paint = (picked: number | null, hidden: number[]) => {
     const colours = palette()
     for (const [mesh, part] of meshes) {
-      mesh.visible = drawn(part, hidden)
+      mesh.visible = drawn(part, hidden, picked)
       tint(mesh, part, picked, colours)
     }
     render()

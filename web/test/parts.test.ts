@@ -6,7 +6,8 @@ import i18n from '../src/i18n.ts'
 import { ModelCard, modelView, pickPart, toggleHidden } from '../src/Model.tsx'
 import type { Shown } from '../src/Model.tsx'
 import { drawn, dress, tint } from '../src/modelStage.ts'
-import { PART_LIT, lit } from '../src/parts.ts'
+import Markdown, { PartUse } from '../src/Md.tsx'
+import { PART_LIT, focusPart, lit, showPart } from '../src/parts.ts'
 
 await i18n.changeLanguage('en')
 
@@ -103,7 +104,7 @@ test('a field part shows its vertex colours as the file gives them, picked or no
 test('the eye hides a part and unpicks it, picking a hidden part shows it, and the posted view names the hidden parts', () => {
   const parts = [{ node: 'blade', label: 'Blade' }, { node: 'hub', label: 'Hub' }, { node: 'shroud', label: 'Shroud' }]
   let shown: Shown = { picked: 0, hidden: [2] }
-  assert.deepEqual([drawn(2, shown.hidden), drawn(0, shown.hidden), drawn(null, [0, 1, 2])], [false, true, true])
+  assert.deepEqual([drawn(2, shown.hidden, 0), drawn(0, shown.hidden, 0), drawn(null, [0, 1, 2], null)], [false, true, true])
   shown = toggleHidden(shown, 0)
   assert.deepEqual(shown, { picked: null, hidden: [0, 2] })
   assert.deepEqual(modelView(parts, shown, 0.5, 0, 'x'), { part: null, hidden: ['blade', 'shroud'], spread: 0.5, cut: 0, axis: 'x' })
@@ -128,4 +129,59 @@ test('a model card with a legend shows the field and the range the colours span,
   assert.ok(html.includes('0 m/s') && html.includes('2.5 m/s'))
   assert.ok(html.includes('#440154'))
   assert.ok(!renderToStaticMarkup(createElement(ModelCard, { id: 7, caption: 'Flow', data: { ...data, legend: undefined } })).includes('Colours show'))
+})
+
+test('a part term shows a hidden part while it lights it', () => {
+  assert.deepEqual([drawn(2, [1, 2], 2), drawn(1, [1, 2], 2), drawn(2, [1, 2], null)], [true, false, false])
+})
+
+test('a part term leaves a figure part focusable only until the focus leaves it', () => {
+  const part = Object.assign(new EventTarget(), {
+    tabIndex: -1,
+    attrs: new Set<string>(),
+    focused: 0,
+    hasAttribute: (k: string) => part.attrs.has(k),
+    setAttribute: (k: string) => part.attrs.add(k),
+    removeAttribute: (k: string) => part.attrs.delete(k),
+    focus: () => part.focused++,
+  })
+  focusPart(part as unknown as SVGElement)
+  assert.deepEqual([part.focused, [...part.attrs]], [1, ['tabindex']])
+  part.dispatchEvent(new Event('blur'))
+  assert.deepEqual([...part.attrs], [])
+  part.tabIndex = 0
+  focusPart(part as unknown as SVGElement)
+  assert.deepEqual([part.focused, [...part.attrs]], [2, []])
+})
+
+test('a part term brings the block it lights into view, whole when it fits, else with the part in it, at once for those who asked for less motion', () => {
+  const show = (blockHeight: number, partBottom: number, reduced: boolean) => {
+    const scrolled: unknown[] = []
+    const main = { clientHeight: 600 }
+    const at = (name: string, bottom: number) => ({ getBoundingClientRect: () => ({ top: 100, bottom: 100 + bottom }), scrollIntoView: (o: object) => scrolled.push({ name, ...o }) })
+    const block = { ...at('block', blockHeight), closest: () => main }
+    const other = { ...block, scrollIntoView: () => assert.fail('the wrong block was scrolled') }
+    const farHub = new Node({ 'data-part': 'hub' }, other as unknown as Node)
+    const hub = Object.assign(new Node({ 'data-part': 'hub' }, block as unknown as Node), at('part', partBottom))
+    const term = new Node({ 'data-ref': 'hub' })
+    Object.assign(globalThis, { document: { querySelectorAll: () => [farHub, hub, term] }, window: { matchMedia: () => ({ matches: reduced }) } })
+    try {
+      assert.equal(showPart(term as unknown as Element), hub)
+      assert.equal(showPart(new Node({ 'data-ref': 'rim' }) as unknown as Element), undefined)
+    } finally {
+      Reflect.deleteProperty(globalThis, 'document')
+      Reflect.deleteProperty(globalThis, 'window')
+    }
+    return scrolled
+  }
+  assert.deepEqual(show(400, 300, false), [{ name: 'block', block: 'nearest', behavior: 'smooth' }])
+  assert.deepEqual(show(900, 500, true), [{ name: 'block', block: 'start', behavior: 'instant' }])
+  assert.deepEqual(show(900, 700, false), [{ name: 'part', block: 'end', behavior: 'smooth' }])
+})
+
+test('a part term is a button in the chat, where using it brings the part into view, and plain text in the lesson', () => {
+  const text = createElement(Markdown, { children: 'The [hub](#part-hub).' })
+  const inChat = renderToStaticMarkup(createElement(PartUse.Provider, { value: () => {} }, text))
+  assert.ok(inChat.includes('<span class="term" role="button" data-ref="hub" tabindex="0">hub</span>'))
+  assert.ok(!renderToStaticMarkup(text).includes('role="button"'))
 })

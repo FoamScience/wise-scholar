@@ -15,15 +15,44 @@ const LINKED = '[data-ref], [data-part]'
 // Sent from a part as it lights up or goes out (detail: on), for drawings the classes cannot reach, such as a 3D model.
 export const PART_LIT = 'ws:part-lit'
 
+const blockOf = (e: Element | undefined) => e?.closest('.block') ?? null
+
+function partNamed(linked: Element[], term: Element, id: string): Element | undefined {
+  const parts = linked.filter((e) => e.getAttribute('data-part') === id)
+  const at = linked.indexOf(term)
+  return parts.findLast((p) => linked.indexOf(p) < at) ?? parts[0]
+}
+
+/** Scrolls the block with the part a term names into view: whole, else from its top, else as far down as the part.
+ * Returns the part, or undefined when the lesson has none of that name. */
+export function showPart(term: Element): Element | undefined {
+  const scope = term.closest(SCOPE) ?? document
+  const part = partNamed([...scope.querySelectorAll(LINKED)], term, term.getAttribute('data-ref')!)
+  const block = blockOf(part)
+  if (!part || !block) return undefined
+  const pane = block.closest('main')?.clientHeight ?? window.innerHeight
+  const top = block.getBoundingClientRect().top
+  const fits = (e: Element) => e.getBoundingClientRect().bottom - top <= pane
+  const [shown, at]: [Element, ScrollLogicalPosition] = fits(block) ? [block, 'nearest'] : fits(part) ? [block, 'start'] : [part, 'end']
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  shown.scrollIntoView({ block: at, behavior: still ? 'instant' : 'smooth' })
+  return part
+}
+
+/** Moves the focus to a part. One that takes none, as in a drawn figure, can hold it until it leaves. */
+export function focusPart(part: HTMLElement | SVGElement) {
+  if (part.tabIndex < 0 && !part.hasAttribute('tabindex')) {
+    part.setAttribute('tabindex', '-1')
+    part.addEventListener('blur', () => part.removeAttribute('tabindex'), { once: true })
+  }
+  part.focus({ preventScroll: true })
+}
+
 /** Lights or puts out the parts named id in the block `from` points into, and the terms that name them. */
 export function lit(scope: ParentNode, from: Element, id: string, on: boolean) {
   const linked = [...scope.querySelectorAll<Element>(LINKED)]
   const parts = linked.filter((e) => e.getAttribute('data-part') === id)
-  const blockOf = (e: Element | undefined) => e?.closest('.block') ?? null
-  const named = (term: Element) => {
-    const at = linked.indexOf(term)
-    return blockOf(parts.findLast((p) => linked.indexOf(p) < at) ?? parts[0])
-  }
+  const named = (term: Element) => blockOf(partNamed(linked, term, id))
   const block = from.hasAttribute('data-part') ? blockOf(from) : named(from)
   for (const part of parts) {
     if (blockOf(part) !== block) continue
