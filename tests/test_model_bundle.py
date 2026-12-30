@@ -139,7 +139,7 @@ def test_a_model_whose_file_is_lost_stops_the_publish_and_its_text_is_checked_wi
     assert refused.value.status_code == 409 and not db.rows("SELECT 1 FROM versions WHERE course_id = ?", course)
 
 
-@pytest.mark.parametrize("wrong", ["missing", "not a glb", "no such node", "parts not labels", "a node twice"])
+@pytest.mark.parametrize("wrong", ["missing", "not a glb", "no such node", "parts not labels", "a node twice", "hidden no part", "hidden every part", "hidden not a list"])
 def test_a_bundle_with_a_broken_model_is_refused(places, machines, wrong):
     machines("author")
     course, _ = _modelled(glb("hub", "blade"))
@@ -155,6 +155,8 @@ def test_a_bundle_with_a_broken_model_is_refused(places, machines, wrong):
         model["parts"] = [{"node": "shroud", "label": "Shroud"}]
     elif wrong == "parts not labels":
         model["parts"] = ["hub"]
+    elif wrong.startswith("hidden"):
+        model["hidden"] = {"hidden no part": ["shroud"], "hidden every part": ["hub", "blade"], "hidden not a list": "hub"}[wrong]
     else:
         model["parts"] = [{"node": "hub", "label": "Hub"}, {"node": "hub", "label": "Centre"}]
     with pytest.raises(ValueError):
@@ -178,12 +180,12 @@ def test_models_count_in_the_size_a_version_may_have(places, machines, monkeypat
 
 
 def _drawing(monkeypatch, *outcomes) -> list[str]:
-    """_draw answers with each outcome in turn (PNG bytes, or None for a model it could not draw); returns the digests
+    """_draw answers with each outcome in turn (PNG bytes, or None for a model it could not draw); returns the pictures
     asked."""
     asked, left = [], list(outcomes)
 
-    async def draw(digest: str) -> bytes | None:
-        asked.append(digest)
+    async def draw(data: dict) -> bytes | None:
+        asked.append(models.picture_name(data))
         return left.pop(0)
 
     monkeypatch.setattr(model_snapshot, "_draw", draw)
@@ -226,6 +228,26 @@ def test_models_installed_or_upgraded_from_a_bundle_are_drawn_after_the_answer(p
     assert (mine, "models.drawn") in heard
 
 
+def test_hidden_parts_ship_with_the_model_and_its_picture_is_drawn_without_them(places, machines, monkeypatch):
+    raw = glb("hub", "blade")
+    machines("author")
+    course, lessons = _modelled(raw)
+    [block] = [b for b in db.blocks(lessons["Impeller"]) if b["kind"] == "model"]
+    db.set_block_data(block["id"], {**block["data"], "hidden": ["blade"]})
+    manifest, assets, _ = bundle.build(course, notes="", licence="CC-BY-4.0", forkable=True, sources=[], source_dir=places["source_dir"])
+    [model] = [b for x in manifest["lessons"] for b in x["blocks"] if b["kind"] == "model"]
+    assert model["data"]["hidden"] == ["blade"]
+    assert bundle.texts(manifest, assets)["block", model["key"]].split("\n") == ["Impeller", "Hub", "Blade", "an impeller", *TEACHES.values()]
+
+    reader = machines("reader")
+    asked = _drawing(monkeypatch, b"open png")
+    mine = _import(bundle.pack(manifest, assets)[1])
+    asyncio.run(model_snapshot.draw_course(mine))
+    assert _models(mine)["Impeller"]["hidden"] == ["blade"]
+    assert asked == [models.picture_name(block["data"] | {"hidden": ["blade"]})]
+    assert (reader / f"{asked[0]}.png").read_bytes() == b"open png" and not (reader / f"{hashlib.sha256(raw).hexdigest()}.png").exists()
+
+
 def test_a_model_not_drawn_at_install_keeps_its_alt_text_until_first_asked_for(places, machines, monkeypatch):
     raw = glb("hub", "blade")
     machines("author")
@@ -239,7 +261,8 @@ def test_a_model_not_drawn_at_install_keeps_its_alt_text_until_first_asked_for(p
     assert asked == [digest] and not (reader / f"{digest}.png").exists() and (mine, "models.drawn") not in heard
     assert "an impeller\n*Impeller*" in _handout(mine, "Impeller") and "data:image/png" not in _handout(mine, "Impeller")
 
-    assert asyncio.run(media.model_png(digest)).path.read_bytes() == b"later"
+    [shown] = db.rows("SELECT b.id FROM blocks b JOIN lessons l ON l.id = b.lesson_id WHERE l.course_id = ? AND b.kind = 'model'", mine)
+    assert asyncio.run(media.model_png(shown["id"])).path.read_bytes() == b"later"
     assert "data:image/png;base64," in _handout(mine, "Impeller") and asked == [digest, digest]
 
 

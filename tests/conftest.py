@@ -44,7 +44,7 @@ def model_drawing(monkeypatch):
 
     from wise_scholar import model_snapshot
 
-    async def drawn(digest: str) -> bytes:
+    async def drawn(data: dict) -> bytes:
         out = io.BytesIO()
         Image.new("RGB", (4, 3), "teal").save(out, "PNG")
         return out.getvalue()

@@ -40,12 +40,14 @@ def model_glb(digest: str) -> FileResponse:
     return FileResponse(path, media_type="model/gltf-binary")
 
 
-@app.get("/api/models/{digest}.png")
-async def model_png(digest: str) -> FileResponse:
-    path = await model_snapshot.picture(f"/api/models/{digest}.glb") if models.DIGEST.fullmatch(digest) else None
+@app.get("/api/models/{block_id}.png")
+async def model_png(block_id: int) -> FileResponse:
+    block = db.block(block_id)
+    path = await model_snapshot.picture(block["data"]) if block and block["kind"] == "model" else None
     if path is None:
         raise HTTPException(404, "no picture of this model")
-    return FileResponse(path, media_type="image/png")
+    # a deleted block's id may go to a new one, so a stored copy is checked before it is shown
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/audio/podcasts/{name}")
