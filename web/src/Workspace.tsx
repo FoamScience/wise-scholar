@@ -14,6 +14,7 @@ import type { Block, Concept, CourseDetail, Lesson, Ranked, Resource, SetupStep 
 import { ScopeCard, ScopeForm } from './Scope'
 import type { Scope } from './Scope'
 import { PapersPanel } from './Papers'
+import { focusPart, showPart } from './parts'
 import type { Source } from './Sources'
 import { MAP_ROW, ModuleGroup, SideMenu } from './CourseMap'
 import { AskButton, ChatPanel, PaneSwitcher } from './Chat'
@@ -393,6 +394,16 @@ export function Workspace({ profile, courseId, speech, commands, sketched, conce
     requestAnimationFrame(() => document.getElementById('ask')?.focus())
   }
 
+  /** A part term used in the chat: its block comes into view, and a chat lying over it closes, the focus going to the part. */
+  function bringPart(term: Element) {
+    const part = showPart(term)
+    const chat = term.closest('aside')?.getBoundingClientRect()
+    const block = part?.closest('.block')?.getBoundingClientRect()
+    if (!part || !chat || !block || block.right <= chat.left || block.left >= chat.right) return
+    setAsking(false)
+    requestAnimationFrame(() => focusPart(part as HTMLElement | SVGElement))
+  }
+
   useLessonVisits(course, courseId, lessonId)
 
   function post(path: string, body: unknown): Promise<void> {
@@ -487,6 +498,7 @@ export function Workspace({ profile, courseId, speech, commands, sketched, conce
         onSend={send}
         onStop={() => post(`/api/lessons/${lesson.id}/stop`, {})}
         onClose={closeChat}
+        onPart={bringPart}
         onError={setError}
         messagesRef={messagesBox}
       />

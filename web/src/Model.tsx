@@ -182,7 +182,7 @@ export function ModelCard(props: { id: number; caption: string; data: unknown; d
       <div className="flex flex-wrap gap-2 print:hidden" role="group" aria-label={t('block.modelParts')}>
         {d.parts.map((p, i) => (
           <span key={p.node} className="flex">
-            <Button data-part={p.node} className={`rounded-e-none [&.part-on]:ring-2 [&.part-on]:ring-ring ${hidden.includes(i) ? 'text-ink-2 line-through' : ''}`} variant={picked === i ? 'default' : 'outline'} size="sm" aria-pressed={picked === i} onClick={() => pick(picked === i ? null : i)}>
+            <Button data-part={p.node} className={`scroll-mb-2 rounded-e-none [&.part-on]:ring-2 [&.part-on]:ring-ring ${hidden.includes(i) ? 'text-ink-2 line-through' : ''}`} variant={picked === i ? 'default' : 'outline'} size="sm" aria-pressed={picked === i} onClick={() => pick(picked === i ? null : i)}>
               {p.label}
             </Button>
             <Button className="-ms-px rounded-s-none" variant="outline" size="icon-sm" aria-pressed={hidden.includes(i)} aria-label={t('block.modelHide', { part: p.label })} title={t('block.modelHide', { part: p.label })} onClick={() => hide(i)}>

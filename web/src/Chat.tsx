@@ -1,7 +1,7 @@
 import { createContext, useContext, useState } from 'react'
 import type { KeyboardEvent, RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import Markdown from './Md'
+import Markdown, { PartUse } from './Md'
 import { transcribe } from './api'
 import type { Message } from './course'
 import { textDirection } from './text'
@@ -195,6 +195,7 @@ export function ChatPanel({ messagesRef, className, ...props }: {
   onSend: () => void
   onStop: () => void
   onClose: () => void
+  onPart: (term: Element) => void
   onError: (message: string) => void
   messagesRef: RefObject<HTMLDivElement | null>
 }) {
@@ -217,20 +218,22 @@ export function ChatPanel({ messagesRef, className, ...props }: {
       }}
     >
       <ChatHead running={props.running} doing={props.doing} onClose={props.onClose} />
-      <div ref={messagesRef} className="flex grow flex-col gap-3 overflow-y-auto p-4">
-        {props.messages.map((m) => (
-          <TapContext.Provider key={m.id} value={{ states, open: tapped?.message === m.id ? tapped : null, onTap: (word) => setTapped({ ...word, message: m.id }) }}>
-            <Remark message={m} player={props.voice ? player : null} tapped={tapped?.message === m.id ? tapped : null} courseId={props.courseId} lang={props.voice} onClose={() => setTapped(null)} />
-          </TapContext.Provider>
-        ))}
-        {props.voice && player.error && <div className="rounded-md bg-warm-tint px-4 py-3 text-warm-ink">{player.error}</div>}
-        {props.open && props.streaming && (
-          <div className={cn(BUBBLE, 'self-start bg-muted')}>
-            <Markdown>{props.streaming}</Markdown>
-            <span className="ms-1 inline-block h-4 w-2 bg-foreground align-text-bottom" />
-          </div>
-        )}
-      </div>
+      <PartUse.Provider value={props.onPart}>
+        <div ref={messagesRef} className="flex grow flex-col gap-3 overflow-y-auto p-4">
+          {props.messages.map((m) => (
+            <TapContext.Provider key={m.id} value={{ states, open: tapped?.message === m.id ? tapped : null, onTap: (word) => setTapped({ ...word, message: m.id }) }}>
+              <Remark message={m} player={props.voice ? player : null} tapped={tapped?.message === m.id ? tapped : null} courseId={props.courseId} lang={props.voice} onClose={() => setTapped(null)} />
+            </TapContext.Provider>
+          ))}
+          {props.voice && player.error && <div className="rounded-md bg-warm-tint px-4 py-3 text-warm-ink">{player.error}</div>}
+          {props.open && props.streaming && (
+            <div className={cn(BUBBLE, 'self-start bg-muted')}>
+              <Markdown>{props.streaming}</Markdown>
+              <span className="ms-1 inline-block h-4 w-2 bg-foreground align-text-bottom" />
+            </div>
+          )}
+        </div>
+      </PartUse.Provider>
       <Composer
         draft={props.draft}
         onDraft={props.onDraft}
