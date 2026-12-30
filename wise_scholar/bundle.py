@@ -49,7 +49,7 @@ SHIPPED = {
     "reading": ("title", "lang", "glossary", "added", "targets", "known", "story", "episode", "imported"),
     "vocab": ("lang", "rounds", "current", "tier", "imported"),
     "board": ("script", "doc", "teaches", "redrawn", "gist", "imported"),
-    "model": ("glb", "parts", "hidden", "alt", "teaches", "imported"),
+    "model": ("glb", "parts", "hidden", "legend", "alt", "teaches", "imported"),
 }
 BLOCK_KINDS = tuple(SHIPPED)
 LESSON_PHASES = ("lesson", "practice")
@@ -441,6 +441,7 @@ def build(
     for digest in {b["data"]["glb"] for x in lessons for b in x["blocks"] if b["kind"] == "model"}:
         asset(models.path(digest).read_bytes())
     stale = [e["id"] for e in edits if not apply_edit(manifest, assets, e)]
+    _drop_broken_legends(manifest)
     _hash_units(manifest)
     Manifest.model_validate(manifest)
     return manifest, assets, stale
@@ -713,23 +714,54 @@ def _check_models(manifest: Manifest, assets: dict[str, bytes]) -> None:
         raw = assets.get(data.get("glb")) if isinstance(data.get("glb"), str) else None
         if raw is None or len(raw) > models.MAX_BYTES:
             raise ValueError("a model names a file the bundle does not hold")
-        parts = data.get("parts")
-        if not isinstance(parts, list) or not all(isinstance(p, dict) and isinstance(p.get("node"), str) and isinstance(p.get("label"), str) for p in parts):
-            raise ValueError("a model's parts are not node names with labels")
-        labels = {p["node"]: p["label"] for p in parts}
-        if len(labels) < len(parts):
-            raise ValueError("a model labels a node twice")
+        _check_parts(data, _gltf(raw))
+        if _legend(data) and not _coloured(raw):
+            raise ValueError("a model has a legend but its vertices have no colours")
+
+
+def _gltf(raw: bytes) -> GLTF2:
+    try:
+        gltf = GLTF2.load_from_bytes(raw)
+    except (struct.error, ValueError, OSError, TypeError, KeyError):
+        gltf = None
+    if gltf is None or not gltf.meshes:
+        raise ValueError("a model is not a binary glTF with a mesh")
+    return gltf
+
+
+def _check_parts(data: dict, gltf: GLTF2) -> None:
+    parts, hidden = data.get("parts"), data.get("hidden", [])
+    if not isinstance(parts, list) or not all(isinstance(p, dict) and isinstance(p.get("node"), str) and isinstance(p.get("label"), str) for p in parts):
+        raise ValueError("a model's parts are not node names with labels")
+    labels = {p["node"]: p["label"] for p in parts}
+    if len(labels) < len(parts):
+        raise ValueError("a model labels a node twice")
+    models.parts([n.name for n in gltf.nodes if n.name], labels)
+    if not isinstance(hidden, list) or not all(isinstance(node, str) for node in hidden):
+        raise ValueError("a model's hidden parts are not node names")
+    models.hidden_parts(parts, hidden)
+
+
+def _coloured(raw: bytes) -> bool:
+    """models.coloured for a file from anyone, whose primitives may be in no shape glTF knows."""
+    try:
+        return models.coloured(raw)
+    except (AttributeError, TypeError):
+        return False
+
+
+def _legend(data: dict) -> dict:
+    """A model's legend as block data, empty without one; raises ValueError when add_model would refuse it."""
+    return {"legend": models.legend(models.Legend.model_validate(data["legend"]))} if "legend" in data else {}
+
+
+def _drop_broken_legends(manifest: dict) -> None:
+    """An edit may leave a legend no install takes; the model then ships without its colour bar."""
+    for data in [b["data"] for x in manifest["lessons"] for b in x["blocks"] if b["kind"] == "model"]:
         try:
-            gltf = GLTF2.load_from_bytes(raw)
-        except (struct.error, ValueError, OSError, TypeError, KeyError):
-            gltf = None
-        if gltf is None or not gltf.meshes:
-            raise ValueError("a model is not a binary glTF with a mesh")
-        models.parts([n.name for n in gltf.nodes if n.name], labels)
-        hidden = data.get("hidden", [])
-        if not isinstance(hidden, list) or not all(isinstance(node, str) for node in hidden):
-            raise ValueError("a model's hidden parts are not node names")
-        models.hidden_parts(parts, hidden)
+            _legend(data)
+        except ValueError:
+            del data["legend"]
 
 
 def _write_models(manifest: Manifest, assets: dict[str, bytes]) -> None:
@@ -789,7 +821,7 @@ def _clean_block(block: Block, card_ids: dict[str, int]) -> dict | None:
     if block.kind == "model":
         hidden = models.hidden_parts(data["parts"], data.get("hidden", []))
         data = {"url": f"/api/models/{data['glb']}.glb", "parts": [{"node": p["node"], "label": p["label"].strip()} for p in data["parts"]],
-                "alt": str(data.get("alt", ""))[:2000], **({"hidden": hidden} if hidden else {})}
+                "alt": str(data.get("alt", ""))[:2000], **({"hidden": hidden} if hidden else {}), **_legend(data)}
     if block.kind in ("figure", "plot", "widget", "board", "model") and isinstance(teaches, dict):
         data["teaches"] = {k: str(teaches.get(k, ""))[:figures.TEACHES_CHARS] for k in figures.Teaches.model_fields}
     if block.kind == "exercise" and "completions" in data:
