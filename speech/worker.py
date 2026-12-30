@@ -191,9 +191,11 @@ class Speech:
         mix = torch.cat(pieces, dim=1)
         mix = mix / max(mix.abs().max().item(), 1e-3) * 0.9
         raw = out + ".wav"
-        torchaudio.save(raw, mix, rate, encoding="PCM_S", bits_per_sample=16)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-c:a", "libopus", "-b:a", "48k", out], check=True)
-        os.remove(raw)
+        try:
+            torchaudio.save(raw, mix, rate, encoding="PCM_S", bits_per_sample=16)
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-c:a", "libopus", "-b:a", "48k", out], check=True)
+        finally:
+            Path(raw).unlink(missing_ok=True)
         return {"ok": True, "starts": starts, "duration": round(at, 2)}
 
     def align(self, path: str, text: str) -> dict:

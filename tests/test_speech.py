@@ -1,6 +1,10 @@
 import importlib.util
 import os
+import subprocess
+import sys
 import tempfile
+from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -83,3 +87,20 @@ def test_a_clip_that_could_not_be_levelled_is_not_served(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError):
         voices.tts("Hallo.", "de", str(out))
     assert not out.exists()
+
+
+def test_a_cast_that_ffmpeg_cannot_encode_leaves_no_wav(tmp_path, monkeypatch):
+    torch, torchaudio = MagicMock(), MagicMock()
+    torch.cat.return_value.abs.return_value.max.return_value.item.return_value = 1.0
+    torchaudio.save.side_effect = lambda path, *_, **__: Path(path).write_bytes(b"raw")
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "torchaudio", torchaudio)
+
+    def ffmpeg(command, check):
+        assert Path(command[command.index("-i") + 1]).exists()
+        raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(worker.subprocess, "run", ffmpeg)
+    with pytest.raises(subprocess.CalledProcessError):
+        worker.Speech().concat([], 0.5, str(tmp_path / "7.opus"))
+    assert torchaudio.save.called and not list(tmp_path.iterdir())

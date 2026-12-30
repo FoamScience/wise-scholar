@@ -21,7 +21,7 @@ from urllib.parse import unquote
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from pygltflib import GLTF2
 
-from . import board, challenge, course_files, db, figures, models, redraw, widgets, wiseboard
+from . import board, challenge, course_files, db, figures, models, redraw, speech, widgets, wiseboard
 
 SCHEMA = 1
 LICENCES = ("CC-BY-SA-4.0", "CC-BY-4.0", "CC-BY-NC-SA-4.0", "all-rights-reserved")
@@ -1145,7 +1145,7 @@ def upgrade(course_id: int, version_hash: str, new: Manifest, assets: dict[str, 
         concepts = {c["key"]: c for c in db.concepts(course_id)}
         redo = {*plan["restarted"], *plan["added"]}
         lesson_ids, card_ids = _dropped(course_id, concepts, plan, old)
-        dropped_models = models.urls(lesson_ids)
+        dropped_models, dropped_podcasts = models.urls(lesson_ids), speech.podcast_ids(lesson_ids)
         done = _done_milestones(course_id, plan["kept"])
         original_keys = {v["id"]: v["original_key"] for v in db.variants(course_id)}
         kept_variants = {b["id"]: original_keys.get(b["id"]) for b in db.rows(
@@ -1167,6 +1167,7 @@ def upgrade(course_id: int, version_hash: str, new: Manifest, assets: dict[str, 
     except Exception:
         db.conn.execute("ROLLBACK")
         raise
+    speech.remove_podcasts(dropped_podcasts)
     refused = _write_starters(course["slug"], new, assets, redo)
     _write_sources(source_files)
     models.remove_unnamed(dropped_models)
