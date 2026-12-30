@@ -24,6 +24,7 @@ NAME_CHARS = 64
 LINKABLE = re.compile(r"[-\w]+", re.ASCII)
 RECIPES = Path(__file__).parent / "model_recipes"
 UNIT_CHARS = 16
+CREDIT_CHARS = 500
 
 
 class Legend(BaseModel):
@@ -116,6 +117,13 @@ def describe(parts: list[dict], view: dict) -> str:
     if view["cut"]:
         said.append(f"cut {view['cut']:.0%} of the way in from the +{view['axis']} side")
     return ", ".join(said)
+
+
+def credit(raw: bytes) -> str:
+    """Whom a GLB is owed to: the copyright its asset states, "" when it states none. In the file, so it goes wherever
+    the model goes."""
+    stated = getattr(GLTF2.load_from_bytes(raw).asset, "copyright", None)
+    return " ".join(stated.split())[:CREDIT_CHARS] if isinstance(stated, str) else ""
 
 
 def link(part: dict) -> str:

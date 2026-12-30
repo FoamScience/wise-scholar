@@ -730,7 +730,10 @@ def _check_models(manifest: Manifest, assets: dict[str, bytes]) -> None:
 
 def _write_models(manifest: Manifest, assets: dict[str, bytes]) -> None:
     for b in _model_blocks(manifest):
-        models.store(assets[b.data["glb"]])
+        raw = assets[b.data["glb"]]
+        url = models.store(raw)
+        if credit := models.credit(raw):
+            db.conn.execute("UPDATE blocks SET data = json_set(data, '$.credit', ?) WHERE kind = 'model' AND json_extract(data, '$.url') = ?", (credit, url))
 
 
 def _clean_completions(completions: object) -> list[dict]:

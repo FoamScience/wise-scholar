@@ -75,6 +75,7 @@ export async function build(canvas: HTMLCanvasElement, url: string, parts: Part[
   camera.position.copy(centre).add(new three.Vector3(1, 0.8, 1.4).setLength(radius * 3))
   const controls = new OrbitControls(camera, canvas)
   controls.target.copy(centre)
+  controls.update()
 
   const objects = parts.map((p) => gltf.scene.getObjectByName(three.PropertyBinding.sanitizeNodeName(p.node)))
   let root: Three.Object3D = gltf.scene
