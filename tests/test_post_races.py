@@ -42,12 +42,12 @@ def _written_course(profile: int, units=("Pulleys", "Tension")) -> int:
 
 
 class Overlap:
-    """Two requests held so both have read before either writes. Each stops at the first call of a function that reads
-    (meet) until the other gets there too, unless the other waits for its turn on the route's lock of the course; the
-    route's locks are replaced by one that lets both requests in first, so the second always finds the first holding it."""
+    """Two requests at once, on a stand-in for the route's lock whose first holder goes on only once the other waits for it.
+    A read passed to meet stops until the other request reads too or waits for the lock: read without the lock, both read
+    before either writes; read under it, the second reads after the first has released."""
 
     def __init__(self, monkeypatch, locks: tuple[object, str]):
-        self.changed, self.arrived, self.met, self.waited = threading.Condition(), 0, 0, 0
+        self.changed, self.met, self.waited = threading.Condition(), 0, 0
         self.lock, self.mine = threading.Lock(), threading.local()
         overlap = self
 
@@ -58,20 +58,21 @@ class Overlap:
         monkeypatch.setattr(*locks, Locks(), raising=False)  # missing on code that has no lock
 
     def acquire(self, blocking: bool = True) -> bool:
-        if not getattr(self.mine, "arrived", False):
-            self.mine.arrived = True
-            with self.changed:
-                self.arrived += 1
-                self.changed.notify_all()
-                assert self.changed.wait_for(lambda: self.arrived >= 2, timeout=STUCK)
         if self.lock.acquire(blocking=False):
+            with self.changed:
+                other_waits = self.changed.wait_for(lambda: self.waited, timeout=STUCK)
+            if not other_waits:
+                self.lock.release()
+            assert other_waits
             return True
         if not blocking:
             return False
         with self.changed:
             self.waited += 1
             self.changed.notify_all()
-        return self.lock.acquire()
+        got = self.lock.acquire(timeout=STUCK)
+        assert got, "the other request never released the lock"
+        return got
 
     def release(self) -> None:
         self.lock.release()
