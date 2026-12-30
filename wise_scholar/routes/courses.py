@@ -16,7 +16,7 @@ from typing import Literal
 from urllib.parse import unquote
 
 from .. import app as core
-from .. import coherence, db, egress, handwork, hub, models, resources, sandbox, search, sources, vault
+from .. import coherence, db, egress, handwork, hub, models, resources, sandbox, search, sources, speech, vault
 from ..tools import course_plan as plan_tools, practice as practice_tools
 from . import papers as paper_routes
 from ..app import SOURCE_LIMITS, Decision, SITTING_GAP, _areas_line, _course, _due, _lesson, _lesson_view, _map_outline, _playbook_line, _profile, _queue_claims, _turns, _untrusted, _warmed, app, log
@@ -271,7 +271,8 @@ def _remove_course(course: dict) -> None:
             vault.remove(course["id"])
         except Exception as e:  # the vault is a mirror: a failure there must not keep the course alive
             log.warning("vault folder of course %s not removed: %s", course["id"], e)
-    shown = models.urls([lesson["id"] for lesson in db.rows("SELECT id FROM lessons WHERE course_id = ?", course["id"])])
+    lesson_ids = [lesson["id"] for lesson in db.rows("SELECT id FROM lessons WHERE course_id = ?", course["id"])]
+    shown, podcasts = models.urls(lesson_ids), speech.podcast_ids(lesson_ids)
     db.delete_course(course["id"])
     shutil.rmtree(db.workspace(course["slug"]), ignore_errors=True)
     shutil.rmtree(core.SOURCES / str(course["id"]), ignore_errors=True)
@@ -280,6 +281,7 @@ def _remove_course(course: dict) -> None:
     for leftover in ("sandbox-cache", "agents"):
         shutil.rmtree(db.DB_PATH.parent / leftover / course["slug"], ignore_errors=True)
     models.remove_unnamed(shown)
+    speech.remove_podcasts(podcasts)
 
 
 @app.post("/api/courses")

@@ -3,6 +3,7 @@ import asyncio
 import difflib
 import hashlib
 import json
+import logging
 import os
 import re
 from pathlib import Path
@@ -16,6 +17,8 @@ REQUEST_TIMEOUT = 300
 WORD = re.compile(r"[^\W_]+(?:['’-][^\W_]+)*")
 PODCASTS = os.environ.get("WISE_SCHOLAR_PODCASTS") == "1"
 HINT = "Speech is off. Run `make speech` once to install the local voices and the recogniser (about 7 GB)."
+
+log = logging.getLogger(__name__)
 
 
 def available() -> bool:
@@ -97,6 +100,28 @@ async def concat(parts: list[Path], out: Path, gap: float = 0.5) -> dict:
     """One opus file from clips with a pause between them: {starts: [seconds per clip], duration}."""
     out.parent.mkdir(parents=True, exist_ok=True)
     return await worker.request({"op": "concat", "parts": [str(p) for p in parts], "gap": gap, "out": str(out)})
+
+
+def podcast_path(block_id: int) -> Path:
+    return AUDIO / "podcasts" / f"{block_id}.opus"
+
+
+def podcast_ids(lesson_ids: list[int]) -> list[int]:
+    """The podcast blocks of the lessons, read before they are deleted."""
+    marks = ",".join("?" * len(lesson_ids))
+    return [r["id"] for r in db.rows(f"SELECT id FROM blocks WHERE kind = 'podcast' AND lesson_id IN ({marks})", *lesson_ids)]
+
+
+def remove_podcasts(block_ids: list[int]) -> None:
+    """Remove the audio of deleted podcast blocks, once the delete has committed, and the .wav a worker stopped while
+    encoding leaves beside it. Never raises: what it cannot remove is logged and left."""
+    for block_id in block_ids:
+        out = podcast_path(block_id)
+        for path in (out, out.with_name(f"{out.name}.wav")):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as e:
+                log.warning("audio of podcast %s not removed: %r", block_id, e)
 
 
 async def stt(path: Path, lang: str | None) -> dict:

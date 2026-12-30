@@ -1,6 +1,7 @@
 import asyncio
 from collections import Counter
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Literal
 
 import simplemma
@@ -538,21 +539,53 @@ if speech.PODCASTS:
     mcp.tool()(make_podcast)
 
 
-async def _render_cast(block_id: int) -> None:
-    data = db.block(block_id)["data"]
+def _shows_cast(block_id: int, data: dict) -> bool:
+    """Whether the block still is this cast: SQLite can give a deleted block's id to a new one."""
+    block = db.block(block_id)
+    return bool(block) and block["kind"] == "podcast" and all(block["data"][k] == data[k] for k in ("lang", "speakers", "lines"))
+
+
+def _patch_cast(block_id: int, data: dict, change: dict) -> None:
+    if _shows_cast(block_id, data):
+        _patch_block(block_id, change)
+
+
+async def _read_lines(block_id: int, data: dict) -> list[Path]:
+    """A clip per line of the cast; none when its block goes meanwhile."""
     voices = dict(zip(data["speakers"], "ab"))
+    clips = []
+    for line in data["lines"]:
+        clips.append(await speech.tts(line["text"], data["lang"], voices[line["speaker"]]))
+        if not _shows_cast(block_id, data):
+            return []
+        if len(clips) % 5 == 0:
+            _patch_block(block_id, {"done": len(clips)})
+    return clips
+
+
+async def _join_clips(block_id: int, data: dict, clips: list[Path]) -> dict:
+    """The cast's audio file, dropped again when its block went while it was written."""
     try:
-        parts = []
-        for i, line in enumerate(data["lines"]):
-            parts.append(await speech.tts(line["text"], data["lang"], voices[line["speaker"]]))
-            if (i + 1) % 5 == 0:
-                _patch_block(block_id, {"done": i + 1})
-        out = speech.AUDIO / "podcasts" / f"{block_id}.opus"
-        res = await speech.concat(parts, out)
-        _patch_block(block_id, {
-            "status": "ready", "done": len(parts), "audio": f"/api/audio/podcasts/{block_id}.opus",
+        return await speech.concat(clips, speech.podcast_path(block_id))
+    finally:
+        if not _shows_cast(block_id, data):
+            speech.remove_podcasts([block_id])
+
+
+async def _render_cast(block_id: int) -> None:
+    block = db.block(block_id)
+    if not block or block["kind"] != "podcast":
+        return
+    data = block["data"]
+    try:
+        clips = await _read_lines(block_id, data)
+        if not clips:
+            return
+        res = await _join_clips(block_id, data, clips)
+        _patch_cast(block_id, data, {
+            "status": "ready", "done": len(clips), "audio": f"/api/audio/podcasts/{block_id}.opus",
             "starts": res["starts"], "duration": res["duration"],
         })
     except Exception as e:
         log.warning("cast %s failed: %s", block_id, e)
-        _patch_block(block_id, {"status": "failed", "error": str(e)})
+        _patch_cast(block_id, data, {"status": "failed", "error": str(e)})

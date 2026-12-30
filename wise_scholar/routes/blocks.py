@@ -854,6 +854,8 @@ def remove_block(block_id: int) -> None:
     hub.publish(lesson["course_id"], {"type": "block.removed", "lesson_id": lesson["id"], "id": block_id})
     if block["kind"] == "model":
         models.remove_unnamed({block["data"]["url"]})
+    elif block["kind"] == "podcast":
+        speech.remove_podcasts([block_id])
 
 
 @app.post("/api/blocks/{block_id}/move")
