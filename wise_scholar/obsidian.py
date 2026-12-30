@@ -155,6 +155,28 @@ def _inert(text: str) -> str:
     return _plain(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+# Marks that Obsidian reads as math, comments, strikethrough or highlights, also inside a link's address.
+OBSIDIAN_MARK = re.compile(r"\$|%%|~~|==|`")
+
+
+def _bare(text: str) -> str:
+    """Text with every mark that Markdown or Obsidian could read escaped, the colon too, so no address becomes a link."""
+    return re.sub(r"([!#$%*+/:=?@\[\\\]^_`{|}~()-])", r"\\\1", text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _model_credit(credit: str) -> str:
+    """The attribution line under a model: plain text with its web addresses as links, since an imported course may have
+    written it. `<address>` is a link even after a `!`, which would make `[...](address)` an image."""
+    if not credit:
+        return ""
+    pieces, at = [], 0
+    for address in WEB_SOURCE.finditer(credit):
+        if not OBSIDIAN_MARK.search(address[0]):
+            pieces += [_bare(credit[at:address.start()]), f"<{address[0]}>"]
+            at = address.end()
+    return f"*{''.join(pieces)}{_bare(credit[at:])}*\n"
+
+
 def _alt(text: str) -> str:
     return " ".join(text.replace("]", ")").replace("[", "(").split())
 
@@ -374,7 +396,7 @@ class Vault:
             path = f"{self.root}/attachments/model-{block['id']}.png"
             self.files[path] = picture.read_bytes()
             shown = f"![[{path}]]\n"
-        return shown + (f"*{caption}*\n" if caption else "") + self._limits(d)
+        return shown + (f"*{caption}*\n" if caption else "") + self._limits(d) + _model_credit(d.get("credit", ""))
 
     def _plot_text(self, block: dict) -> str:
         d = block["data"]

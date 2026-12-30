@@ -304,6 +304,7 @@
       "modelPickPart": "Cliquez sur la pièce du modèle qui vous intéresse, ou sur son nom.",
       "modelFailed": "Le modèle ne s’est pas chargé : {{error}}",
       "modelLegend": "Les couleurs montrent {{field}}",
+      "modelCredit": "Modèle : {{credit}}",
       "modelHide": "Masquer {{part}}",
       "roleplayDone": "Jeu de rôle terminé",
       "widgetReset": "Revenir au départ",

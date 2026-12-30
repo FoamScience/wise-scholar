@@ -328,6 +328,7 @@
       "modelPickPart": "انقر على الجزء الذي تقصده من النموذج، أو على اسمه.",
       "modelFailed": "تعذّر تحميل النموذج: {{error}}",
       "modelLegend": "تُظهر الألوان {{field}}",
+      "modelCredit": "النموذج: {{credit}}",
       "modelHide": "إخفاء {{part}}",
       "roleplayDone": "انتهى لعب الأدوار",
       "widgetReset": "العودة إلى البداية",

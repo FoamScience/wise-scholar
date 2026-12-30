@@ -16,6 +16,7 @@ import { Credits, Drawing, Limits } from './Figure'
 import { BoardSteps } from './Board'
 import { WidgetCard } from './Widget'
 import type { FigureData } from './Figure'
+import { ModelCredit } from './Model'
 import type { ModelData } from './Model'
 import { Comparison, Helper, HintList, Ladder } from './Ladder'
 import { day, lookup, percent } from './i18n'
@@ -362,6 +363,7 @@ function ModelBlock({ block }: { block: Block }) {
       )}
       {block.markdown && <div className="text-sm text-muted-foreground"><InlineMarkdown>{block.markdown}</InlineMarkdown></div>}
       <Limits teaches={d.teaches} />
+      <ModelCredit credit={d.credit} />
     </Card>
   )
 }

@@ -15,7 +15,7 @@ import type { Axis, Part, Stage } from './modelStage'
 /** What the file's vertex colours stand for: one field painted with viridis from min to max. */
 export type Legend = { field: string; unit: string; min: number; max: number }
 /** hidden: the parts' node names that start hidden. */
-export type ModelData = { url: string; parts: Part[]; alt: string; teaches?: Teaches; legend?: Legend; hidden?: string[] }
+export type ModelData = { url: string; parts: Part[]; alt: string; teaches?: Teaches; legend?: Legend; hidden?: string[]; credit?: string }
 /** matplotlib's viridis, the colour map the colourmap recipe paints with. */
 const VIRIDIS = 'linear-gradient(to right, #440154 0%, #472d7b 12.5%, #3b528b 25%, #2c728e 37.5%, #21918c 50%, #28ae80 62.5%, #5ec962 75%, #addc30 87.5%, #fde725 100%)'
 
@@ -33,6 +33,20 @@ function ColourBar({ legend }: { legend: Legend }) {
     </figure>
   )
 }
+
+/** Whom the model is owed to, its web addresses as links. */
+export function ModelCredit({ credit }: { credit?: string }) {
+  const { t } = useTranslation()
+  if (!credit) return null
+  return (
+    <div className="text-xs wrap-anywhere text-muted-foreground" dir="auto">
+      {t('block.modelCredit', { credit })
+        .split(/(https?:\/\/[^\s()<>]+)/)
+        .map((piece, i) => (i % 2 ? <a key={i} href={piece} target="_blank" rel="noreferrer">{piece}</a> : piece))}
+    </div>
+  )
+}
+
 /** What the learner has on screen; part and hidden are node names. */
 export type ModelView = { part: string | null; hidden: string[]; spread: number; cut: number; axis: Axis }
 /** The part picked and the parts hidden, as indices into the parts; a picked part is never hidden. */
@@ -201,6 +215,7 @@ export function ModelCard(props: { id: number; caption: string; data: unknown; d
       )}
       <p className="hidden print:block">{d.alt}</p>
       <Limits teaches={d.teaches} />
+      <ModelCredit credit={d.credit} />
     </section>
   )
 }

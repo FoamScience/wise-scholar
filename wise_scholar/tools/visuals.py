@@ -4,7 +4,7 @@ from pathlib import Path
 
 from mcp.server.mcpserver.utilities.types import Image
 
-from .. import art, board, db, diagrams, figcheck, figures, handwork, model_snapshot, models, plots, redraw, sandbox, widgets, wiseboard
+from .. import art, board, db, diagrams, figcheck, figures, handwork, model_packs, model_snapshot, models, plots, redraw, sandbox, widgets, wiseboard
 from ..tutor import _show, calling_turn, mcp, pretest_blocker, turns
 
 
@@ -538,7 +538,8 @@ async def add_model(
     it only when the idea is in the shape's three dimensions (how surfaces meet, what hides behind what, a part's
     place in an assembly); a flat section or a schematic is a figure.
 
-    file: the .glb's path in the workspace, up to 20 MB; the server keeps a copy, so later runs do not change it.
+    file: the .glb's path in the workspace, up to 20 MB; the server keeps a copy, so later runs do not change it. Or an
+    ID from find_model (`pack:...`): the server writes that file itself and credits its author under the model.
     parts: {node name in the file: label} for the 1 to 40 parts the lesson talks about, labels in the course's
     language; the learner picks a part to highlight it. Name nodes in the program that writes the file, with letters,
     digits, - and _ only, up to 64 characters, so the lesson text can name a part as `[blade](#part-NODE)`: it lights
@@ -559,11 +560,16 @@ async def add_model(
         return f"refused: {problem}"
     try:
         purpose = figures.teaching(teaches)
-        raw, names = models.load(db.workspace(lesson["slug"]), file)
+        if file.startswith(model_packs.PREFIX):
+            raw, names = await model_packs.take(file), list(model_packs.part_names(file))
+        else:
+            raw, names = models.load(db.workspace(lesson["slug"]), file)
         shown = models.parts(names, parts)
         extra = {"legend": models.legend(legend)} if legend else {}
         if hidden:
             extra["hidden"] = models.hidden_parts(shown, hidden)
+        if credit := models.credit(raw):
+            extra["credit"] = credit
         coloured = models.coloured(raw)
         if legend and not coloured:
             raise ValueError(
@@ -588,9 +594,38 @@ async def add_model(
     return "; ".join(said)
 
 
-# A model is written by a program in the course workspace, so a server that runs no code offers neither tool.
+async def find_model(query: str) -> str:
+    """Search the installed model packs for a ready 3D model to show with add_model: an organ, a bone, a muscle, a
+    vessel. query: one to three English words naming the thing, never anything about the learner. Returns up to 20
+    models as `ID | name | author | licence | parts`: model_parts lists the parts of one, and add_model shows it with
+    the ID as its file. Nothing found: try a broader word, or build the shape (model_help).
+    """
+    if not model_packs.installed():
+        return "no model packs are installed: build the model yourself (model_help) or draw a figure"
+    found, more = model_packs.search(query)
+    if not found:
+        return "nothing found: try a broader word, or build the shape yourself (model_help)"
+    lines = [
+        f"{m['id']} | {m['name']} | {model_packs.PACKS[m['pack']]['author']} | {model_packs.PACKS[m['pack']]['licence']} | {m['parts']}"
+        for m in found
+    ]
+    return "\n".join(lines + (["(more matched; add a word to narrow the search)"] if more else []))
+
+
+async def model_parts(model_id: str) -> str:
+    """List the parts of a model from find_model as `node: name`, to choose add_model's parts and hidden from: label the
+    ones the lesson talks about in the course's language and hide the ones that cover them; a part you do not label
+    stays in view."""
+    try:
+        return "\n".join(f"{node}: {name}" for node, name in model_packs.part_names(model_id.strip()).items())
+    except ValueError as e:
+        return f"error: {e}"
+
+
+# A model is a file of the course workspace, written there by a program, or one of a pack shown beside those, so a server
+# that runs no code offers none of these tools.
 if sandbox.commands():
-    for _tool in (model_help, add_model):
+    for _tool in (model_help, add_model, find_model, model_parts):
         mcp.tool()(_tool)
 
 

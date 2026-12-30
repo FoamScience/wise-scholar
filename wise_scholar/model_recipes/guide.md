@@ -1,4 +1,5 @@
-A 3D model is a .glb in the course workspace, written by a program there; add_model shows it. Pick the recipe that
+A 3D model is a .glb in the course workspace, written by a program there; add_model shows it. When a `[tools]` line
+names a model pack that covers the shape, find_model gives a ready one, shown by its ID. Else pick the recipe that
 fits the source of the shape, adapt it, and run it:
 
 - cadquery: solids you build (a part, an assembly, a mechanism), with CadQuery's sketch, extrude, revolve and

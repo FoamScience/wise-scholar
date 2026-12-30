@@ -1,4 +1,4 @@
-.PHONY: help dev dev-server dev-web build serve test image test-container speech phonon pdf art search morphology wise-board
+.PHONY: help dev dev-server dev-web build serve test image test-container speech phonon pdf art anatomy search morphology wise-board
 .DEFAULT_GOAL := help
 
 # this machine's own settings (`export NAME=value` lines), kept out of git
@@ -58,6 +58,9 @@ phonon: ## opt-in, after speech: Phonon voices for one language, 75 MB, non-comm
 
 art: ## opt-in: Bioicons art pack, 231 MB download, 110 MB in data/art/
 	uv run --no-sync python -m wise_scholar.art fetch bioicons
+
+anatomy: ## opt-in: BodyParts3D human anatomy models (CC BY 4.0), 62 MB in data/model-packs/
+	uv run --no-sync python -m wise_scholar.model_packs fetch bodyparts3d
 
 pdf: ## opt-in: Playwright and headless Chromium, 110 MB, for PDF export
 	uv sync --inexact --extra pdf && uv run --no-sync playwright install --only-shell chromium

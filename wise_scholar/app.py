@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 
-from . import art, bundle, challenge, cleanup, db, diagrams, handwork, hub, model_snapshot, models, quiz, redraw, remind, resources, sandbox, speech, tutor, vault, vocab, widgets, wiseboard
+from . import art, bundle, challenge, cleanup, db, diagrams, handwork, hub, model_packs, model_snapshot, models, quiz, redraw, remind, resources, sandbox, speech, tutor, vault, vocab, widgets, wiseboard
 from .tools import course_plan as plan_tools, lesson_flow as flow_tools, quizzes as quiz_tools, side_turns as side_tools
 from .backends import BACKEND, MCP_SECRET, agy, api, claude, opencode
 from .playbooks import PLAYBOOKS, describe
@@ -389,6 +389,12 @@ def _tool_lines() -> list[str]:
         "find_art and place icons in add_figure as <use href=\"art:ID\">; draw yourself what it lacks."
         for p in art.installed()
     ]
+    if sandbox.commands():
+        tools += [
+            f"[tools] Model pack installed: {p['title']} ({p['models']} 3D models; {p['about']}). Search it with find_model "
+            "before building such a shape yourself; add_model shows one by its ID."
+            for p in model_packs.installed()
+        ]
     if diagrams.available() and diagrams.domains():
         tools.append(
             "[tools] Diagram domains for add_diagram (read diagram_help first): "
@@ -408,7 +414,7 @@ def _tool_lines() -> list[str]:
         )
     if not sandbox.commands():
         tools += [
-            "[tools] This server runs no code: there is no run_command, write_file, read_file, pose_exercise or add_model, "
+            "[tools] This server runs no code: there is no run_command, write_file, read_file, pose_exercise, find_model, model_parts or add_model, "
             "and no workspace. Where a playbook calls for an exercise, use pose_challenge with code the learner runs on their "
             "own machine and pastes back."
         ]
