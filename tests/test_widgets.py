@@ -116,6 +116,15 @@ def test_the_tool_shows_the_widget_and_an_imported_one_is_evaluated_again():
         db.conn.execute("DELETE FROM profiles WHERE id = ?", (who,))
 
 
+def test_the_record_keeps_the_latest_whole_settings_of_a_widget_that_fit():
+    widget = widgets.resolve(GEARS)
+    tried = [[k % 2, k % 3] for k in range(40)]
+    said = [widgets.describe(widget, at) for at in tried]
+    line = app._record_line({"id": 1, "kind": "widget", "markdown": "Idlers", "data": {"widget": widget, "tried": tried}})
+    lead, *kept = line.split(" | tried: ")[1].split("; ")
+    assert lead == "…" and 1 < len(kept) < len(said) and kept == said[-len(kept):]
+
+
 DRAWN = {
     "controls": [{"name": "teeth", "label": "Teeth", "min": 12, "max": 36, "step": 12, "value": 24}],
     "readouts": [{"label": "Turns", "expr": "12/teeth"}],
