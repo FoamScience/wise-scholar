@@ -37,8 +37,8 @@ def _show(lesson: int, raw: bytes, parts: dict[str, str]) -> dict:
 
 
 def _modelled(raw: bytes) -> tuple[int, dict[str, int]]:
-    """A finished course of two units, the first showing a model: the course and its lessons by title."""
-    author = db.conn.execute("INSERT INTO profiles (name) VALUES (?)", (f"Model author {uuid.uuid4().hex[:6]}",)).lastrowid
+    """A finished prepared course of two units, the first showing a model: the course and its lessons by title."""
+    author = db.conn.execute("INSERT INTO profiles (name, mode) VALUES (?, 'teacher')", (f"Model author {uuid.uuid4().hex[:6]}",)).lastrowid
     course = db.create_course("Pumps", author)["id"]
     db.set_concepts(course, [{"title": "Pumps", "concepts": ["Impeller", "Volute"], "known": []}])
     lessons = {c["title"]: db.create_lesson(course, c["title"], "lesson", c["id"]) for c in db.concepts(course)}

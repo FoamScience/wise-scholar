@@ -246,7 +246,15 @@ def test_vault_folder_is_kept_current_and_never_touches_the_learners_own_notes(t
     assert not (tmp_path / unit).exists() and any("/Units/Covalent bonds" in p for p in after)
     assert "Later addition." in (tmp_path / next(p for p in after if "/Lessons/" in p)).read_text()
     assert own.read_text() == "[[Units/Bonds]] matters"
-    # A renamed course moves to a new folder and leaves none behind.
+
+
+def test_a_renamed_courses_vault_moves_to_a_new_folder_and_leaves_none_behind(tmp_path):
+    from wise_scholar import vault
+
+    course, _ = seed_vault("Vault renamed")
+    folder = vault.write(course, tmp_path)
+    own = folder / "My notes.md"
+    own.write_text("[[Units/Bonds]] matters")
     db.conn.execute("UPDATE courses SET topic = 'Chemistry renamed' WHERE id = ?", (course,))
     moved = vault.write(course, tmp_path)
     assert moved != folder and not (folder / vault.MANIFEST).exists() and not (folder / "Units").exists() and own.exists()
@@ -500,18 +508,6 @@ def test_a_unit_taken_offline_shows_a_key_only_once_its_check_is_answered(reader
     notes = exported(course)
     assert flashcards(notes) == ["Which call lofts?"] and "**ThruSections**" in everything(notes) and "SECRET why." in everything(notes)
     assert not any(key in everything(notes) for key in ("SECRET model.", "SECRET offline key.", "SECRET because.", "SECRET as written.", "SECRET tells", "item 0 → "))
-
-
-def test_a_copy_of_an_answered_course_holds_no_key_in_its_vault(shelf):
-    import json
-
-    course, blocks = keyed_course("Vault keys of a copied course")
-    for question, text in (("Which call lofts?", "MakePipe"), ("Why sections?", "no idea"), ("Sort them.", json.dumps({"item 0": "odd"}))):
-        answer(blocks[question], text)
-    assert "SECRET model." in everything(exported(course)) and len(flashcards(exported(course))) == 3
-    copy = db.copy_course(course, "Vault keys of a copied course again")["id"]
-    notes = exported(copy)
-    assert keyless(notes) and flashcards(notes) == [] and "*not answered*" in sort_note(notes)
 
 
 def test_a_learners_lesson_printed_with_solutions_holds_only_the_keys_they_answered(shelf):

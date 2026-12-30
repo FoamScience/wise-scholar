@@ -46,9 +46,6 @@ def test_a_course_is_on_a_topic_unless_made_from_papers(learner):
     assert _create(who, made)["kind"] == "topic"
     research = _create(who, made, "research")
     assert research["kind"] == "research"
-    copy = db.copy_course(research["id"], "Copy")
-    made.append(copy["id"])
-    assert copy["kind"] == "research"
 
 
 def test_research_courses_are_made_in_learner_mode_only(learner):

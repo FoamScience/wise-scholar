@@ -960,8 +960,8 @@ def _relink(blocks: list[tuple[int, str, str, dict]]) -> None:
 
 def relink_copy(course_id: int, block_map: dict[int, int]) -> None:
     """Point a copied course's links to boards and plots at the copy's blocks, by the map of old to new block ids, across
-    its lessons. A board link moves only when the copied board holds the element it names: a copy may hold the board
-    without its answers. A link to a block the copy left out stays as it was."""
+    its lessons. A board link moves only when the copied board holds the element it names: a text may name one that its
+    board never held. Such a link, and one to a block the copy left out, stays as it was."""
     blocks = db.rows("SELECT b.id, b.kind, b.markdown, b.data FROM blocks b JOIN lessons l ON l.id = b.lesson_id WHERE l.course_id = ?", course_id)
     elements = {}
     for r in blocks:
