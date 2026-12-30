@@ -192,6 +192,24 @@ def test_a_refusal_or_an_api_error_ends_the_turn_with_what_it_used(fake):
     assert not done["ok"] and "could not be reached" in done["error"] and done["usage"]["input"] == 100
 
 
+def test_a_refusal_with_tool_calls_stays_out_of_the_session(fake):
+    call = {"type": "tool_use", "id": "t1", "name": "add_block", "input": {}}
+    server, tools = fake(reply(call, stop="refusal"), reply({"type": "text", "text": "Fine."}, stop="end_turn"))
+    assert "declined" in turn()[-1]["error"] and tools.calls == []
+    assert turn("again", resume=True)[-1]["ok"]
+    assert [m["content"] for m in server.requests[1]["body"]["messages"]] == ["hi", "again"]
+
+
+def test_an_error_inside_the_stream_drops_no_turns(fake):
+    fake(reply({"type": "text", "text": "One."}, stop="end_turn"))
+    turn("first")
+    begun = reply({"type": "text", "text": "Two."}, stop="end_turn").split("event: content_block_stop")[0]
+    error = {"type": "error", "error": {"type": "invalid_request_error", "message": "prompt is too long"}}
+    server, _ = fake(f"{begun}event: error\ndata: {json.dumps(error)}\n\n")
+    assert not turn("second", resume=True)[-1]["ok"] and len(server.requests) == 1
+    assert [m["content"] for m in session() if m["role"] == "user"] == ["first", "second"]
+
+
 def test_a_model_that_keeps_calling_tools_stops_after_max_rounds(fake, monkeypatch):
     monkeypatch.setattr(api, "MAX_ROUNDS", 3)
     call = reply({"type": "tool_use", "id": "t1", "name": "add_block", "input": {}}, stop="tool_use")

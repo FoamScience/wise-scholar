@@ -30,7 +30,7 @@ RUN if [ "$WISE_BOARD" = 1 ]; then \
 
 FROM base AS app
 # opencode: --build-arg AGENT_PACKAGES="@anthropic-ai/claude-code opencode-ai", about 830 MB more; none for the
-# anthropic backend: --build-arg AGENT_PACKAGES=""
+# anthropic and openai backends: --build-arg AGENT_PACKAGES=""
 ARG AGENT_PACKAGES="@anthropic-ai/claude-code"
 RUN if [ -n "$AGENT_PACKAGES" ]; then npm install -g --omit=dev $AGENT_PACKAGES && npm cache clean --force; fi
 RUN useradd --create-home --uid 1000 app

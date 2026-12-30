@@ -107,7 +107,9 @@ def _kind_problem(s: Setting, value: str) -> str | None:
     if s.kind == "int" and not (value.isdigit() and int(value) >= s.minimum):
         return "that number is too small or not a whole number"
     if s.kind == "agent" and value.partition("/")[0] not in BACKENDS:
-        return "the agent must start with claude, opencode, agy or anthropic"
+        return "the agent must start with claude, opencode, agy, anthropic or openai"
+    if s.kind == "agent" and value.rstrip("/") == "openai":
+        return "the openai agent needs a model: openai/<model>"
     return None
 
 

@@ -1000,7 +1000,7 @@
       "items": {
         "WISE_SCHOLAR_AGENT": {
           "label": "Agent et modèle",
-          "help": "claude, opencode, agy ou anthropic, suivi au besoin de /modèle, par exemple agy/gemini-3.8-flash-high ou anthropic/claude-sonnet-5-5. Le modèle doit appeler les outils de façon fiable."
+          "help": "claude, opencode, agy, anthropic ou openai, suivi au besoin de /modèle (obligatoire avec openai), par exemple agy/gemini-3.8-flash-high ou anthropic/claude-sonnet-5-5. Le modèle doit appeler les outils de façon fiable."
         },
         "WISE_SCHOLAR_MODELS": {
           "label": "Modèle par type de tour",
@@ -1367,7 +1367,8 @@
     "this setting is set in the shell, which overrides .env": "ce réglage est défini dans le shell, qui l'emporte sur .env",
     "that value cannot be written to .env": "cette valeur ne peut pas être écrite dans .env",
     "that number is too small or not a whole number": "ce nombre est trop petit ou n'est pas entier",
-    "the agent must start with claude, opencode, agy or anthropic": "l'agent doit commencer par claude, opencode, agy ou anthropic",
+    "the agent must start with claude, opencode, agy, anthropic or openai": "l'agent doit commencer par claude, opencode, agy, anthropic ou openai",
+    "the openai agent needs a model: openai/<model>": "l'agent openai a besoin d'un modèle : openai/<modèle>",
     "no such section": "cette section n'existe plus",
     "no such contribution": "cette contribution n'existe pas",
     "unknown time zone": "fuseau horaire inconnu",

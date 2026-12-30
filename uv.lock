@@ -2412,6 +2412,23 @@ wheels = [
 ]
 
 [[package]]
+name = "openai"
+version = "3.77.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anyio" },
+    { name = "httpx2" },
+    { name = "jiter" },
+    { name = "pydantic" },
+    { name = "sniffio" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/67/5f/46570282996421bcfb641077943d1c8cb5b39abf9afe4d9a7ae792ae91af/openai-3.77.0.tar.gz", hash = "sha256:d3fe37f9ccab4603a33baa5e488223c18291def8bf9cd7ee37aa8c7524504cf5", size = 2827260, upload-time = "2026-12-30T20:53:36.841Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/46/3a/b2541b0d7d6b5575cc77c568c01541d217db25d7357a6c58cce0739bfd3e/openai-3.77.0-py3-none-any.whl", hash = "sha256:c3681a5d0a06f008d4f7e739305813d51a860b6344aa8271846315f1fab8929d", size = 2842708, upload-time = "2026-12-30T20:53:35.094Z" },
+]
+
+[[package]]
 name = "opentelemetry-api"
 version = "1.45.2"
 source = { registry = "https://pypi.org/simple" }
@@ -4171,6 +4188,7 @@ dependencies = [
     { name = "markdown-it-py" },
     { name = "mcp" },
     { name = "mdit-py-plugins" },
+    { name = "openai" },
     { name = "pillow" },
     { name = "pygltflib" },
     { name = "pymupdf" },
@@ -4227,6 +4245,7 @@ requires-dist = [
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "mdit-py-plugins", specifier = ">=0.4" },
     { name = "model2vec", marker = "extra == 'search'", specifier = ">=0.10.0" },
+    { name = "openai", specifier = ">=3.77.0" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "playwright", marker = "extra == 'pdf'", specifier = ">=1.64.1" },
     { name = "pygltflib", specifier = ">=1.16.5" },
