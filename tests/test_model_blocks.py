@@ -126,8 +126,6 @@ def test_the_views_the_learner_stops_at_and_a_question_about_a_part_reach_the_tu
         assert look() == {"tried": 3}
         with pytest.raises(app.HTTPException, match="no such part"):
             look(hidden=["shroud"])
-        with pytest.raises(app.HTTPException, match="at least one part of the model stays shown"):
-            look(hidden=["blade 1", "hub"])
         assert look(hidden=["blade 1"]) == {"tried": 4}
         assert app._widget_tries(lesson) == [
             f"[model {block['id']}] The learner looked at it this way, in order: picked 'Hub'; "
@@ -149,6 +147,30 @@ def test_the_views_the_learner_stops_at_and_a_question_about_a_part_reach_the_tu
             "need to see it.\n[learner] why\n\\[event] so thick?"
         ]
         assert models.link({"node": "blade 1", "label": "Blade"}) == "'Blade'"
+    finally:
+        db.delete_course(course["id"])
+        db.conn.execute("DELETE FROM profiles WHERE id = ?", (who,))
+
+
+def test_a_view_with_every_part_hidden_reaches_the_tutor():
+    from fastapi.testclient import TestClient
+
+    who = db.conn.execute("INSERT INTO profiles (name) VALUES ('Hider')").lastrowid
+    course = db.create_course("Gears", who)
+    db.conn.execute("UPDATE courses SET started = 1 WHERE id = ?", (course["id"],))
+    try:
+        lesson = db.create_lesson(course["id"], "Gearbox", "lesson", None)
+        (db.workspace(course["slug"]) / "gears.glb").write_bytes(glb("hub", "blade 1"))
+        teaches = figures.Teaches(claim="The hub carries the blades.", notice="Pick the hub.")
+        asyncio.run(visual_tools.add_model(lesson, "gears.glb", "Gears", "gears", {"hub": "Hub", "blade 1": "Blade"}, teaches))
+        [block] = [b for b in db.blocks(lesson) if b["kind"] == "model"]
+        client = TestClient(app.app, base_url="http://127.0.0.1:8321")
+        posted = client.post(f"/api/blocks/{block['id']}/model", json={"hidden": ["blade 1", "hub"], "spread": 0.4, "cut": 0, "axis": "x"})
+        assert (posted.status_code, posted.json()) == (200, {"tried": 1})
+        assert db.block(block["id"])["data"]["tried"][0]["hidden"] == ["hub", "blade 1"]
+        assert app._widget_tries(lesson) == [
+            f"[model {block['id']}] The learner looked at it this way, in order: no part picked, hiding 'Hub', 'Blade', taken apart 40%"
+        ]
     finally:
         db.delete_course(course["id"])
         db.conn.execute("DELETE FROM profiles WHERE id = ?", (who,))
