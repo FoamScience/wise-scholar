@@ -895,14 +895,11 @@ def _model_part(block: dict, node: str) -> dict:
 
 
 def _view(block: dict, view: ModelView) -> ModelView:
-    """The view as stored: named parts the model has, hidden ones in the parts' order with at least one part shown,
+    """The view as stored: named parts the model has, hidden ones in the parts' order,
     settings rounded to the sliders' steps."""
     for node in [*([view.part] if view.part is not None else []), *view.hidden]:
         _model_part(block, node)
-    try:
-        hidden = models.hidden_parts(block["data"]["parts"], view.hidden)
-    except ValueError:
-        raise HTTPException(422, "at least one part of the model stays shown") from None
+    hidden = [p["node"] for p in block["data"]["parts"] if p["node"] in view.hidden]
     return view.model_copy(update={"hidden": hidden, "spread": round(view.spread, 2), "cut": round(view.cut, 2)})
 
 
