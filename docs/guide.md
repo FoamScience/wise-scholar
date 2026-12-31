@@ -228,6 +228,10 @@ make art
 
 downloads [Bioicons](https://bioicons.com), 231 MB, and keeps about 2,300 of its icons under `data/art/`, 110 MB: human physiology, animals, cells and their parts, blood and immunology, microbiology, viruses, lab apparatus, chemistry, nucleic acids, plants. The sets drawn by Servier (CC BY 3.0) and DBCLS (CC BY 4.0) are the bulk of it; the rest is CC0, MIT or BSD. Icons under a share-alike licence, icons over 400 KB and icons that need scripts, raster images or styles the figure allowlist refuses are left out at install. Nothing is fetched while you learn; the tutor sees the pack on its next turn, no restart needed. A lesson drawn before the pack was installed gets "Redraw the figures with the art pack" under its title: one tutor turn draws each figure again in its place, and each figure keeps the drawing it replaced, one step back, until the next redraw. `uv run python -m wise_scholar.art list` shows what is installed.
 
+## 3D models in your room
+
+On a phone a 3D model has a "View in your room" button, in a headset's browser an "Enter VR" button. Each shows only where the browser can do it. On Android (Chrome) and in a headset the page must come over `https` (or from `localhost`), as browsers offer WebXR nowhere else; an iPhone or iPad opens the model in Quick Look, which has no cut. A model whose longest side is between 10 cm and 1.5 m, read in metres as glTF states, keeps its size; any other is shown 50 cm long. Nothing is sent to an outside service.
+
 ## Model packs (optional)
 
 Where commands run on the server, the tutor shows 3D models it builds in the course workspace. With a model pack installed it also searches a library of ready ones. Each model carries its author, source and licence, and the lesson, the book, the hand-outs and the Obsidian notes print them under it.

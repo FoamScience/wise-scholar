@@ -4,7 +4,9 @@ import { Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AskPart, Limits } from './Figure'
 import type { Teaches } from './Figure'
+import { VIRIDIS, fieldRange } from './legend'
 import { InlineMarkdown } from './Md'
+import { ModelRoom } from './ModelRoom'
 import { PART_LIT } from './parts'
 import { settler } from './settle'
 import { useTheme } from './theme'
@@ -16,19 +18,18 @@ import type { Axis, Part, Stage } from './modelStage'
 export type Legend = { field: string; unit: string; min: number; max: number }
 /** hidden: the parts' node names that start hidden. */
 export type ModelData = { url: string; parts: Part[]; alt: string; teaches?: Teaches; legend?: Legend; hidden?: string[]; credit?: string }
-/** matplotlib's viridis, the colour map the colourmap recipe paints with. */
-const VIRIDIS = 'linear-gradient(to right, #440154 0%, #472d7b 12.5%, #3b528b 25%, #2c728e 37.5%, #21918c 50%, #28ae80 62.5%, #5ec962 75%, #addc30 87.5%, #fde725 100%)'
+const GRADIENT = `linear-gradient(to right, ${VIRIDIS.map(([place, colour]) => `${colour} ${place * 100}%`).join(', ')})`
 
 function ColourBar({ legend }: { legend: Legend }) {
   const { t, i18n } = useTranslation()
-  const value = (n: number) => [n.toLocaleString(i18n.language, { maximumSignificantDigits: 4 }), legend.unit].filter(Boolean).join(' ')
+  const [min, max] = fieldRange(legend.min, legend.max, legend.unit, i18n.language)
   return (
     <figure className="m-0 flex max-w-[720px] flex-col gap-1 text-sm">
-      <figcaption className="text-ink-2">{t('block.modelLegend', { field: legend.field })}</figcaption>
+      <figcaption className="wrap-anywhere text-ink-2">{t('block.modelLegend', { field: legend.field })}</figcaption>
       <div dir="ltr" className="flex items-center gap-2">
-        <span>{value(legend.min)}</span>
-        <div className="h-3 flex-1 rounded-sm border border-border" style={{ backgroundImage: VIRIDIS }} />
-        <span>{value(legend.max)}</span>
+        <span className="wrap-anywhere">{min}</span>
+        <div className="h-3 min-w-16 flex-1 rounded-sm border border-border" style={{ backgroundImage: GRADIENT }} />
+        <span className="wrap-anywhere">{max}</span>
       </div>
     </figure>
   )
@@ -171,6 +172,11 @@ export function ModelCard(props: { id: number; caption: string; data: unknown; d
         <p className="text-sm text-destructive">{t('block.modelFailed', { error })}</p>
       ) : (
         <canvas ref={canvas} role="img" aria-label={d.alt} className="aspect-[16/10] w-full max-w-[720px] cursor-grab touch-none rounded border border-border bg-transparent print:hidden" />
+      )}
+      {stage && (
+        <ModelRoom room={stage.room} data={d} cut={cut > 0}>
+          <ModelCredit credit={d.credit} />
+        </ModelRoom>
       )}
       {d.legend && <ColourBar legend={d.legend} />}
       <div className="flex flex-wrap gap-2 print:hidden" role="group" aria-label={t('block.modelParts')}>
