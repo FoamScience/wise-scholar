@@ -181,27 +181,29 @@ export function ModelCard(props: { id: number; caption: string; data: unknown; d
       {d.legend && <ColourBar legend={d.legend} />}
       <div className="flex flex-wrap gap-2 print:hidden" role="group" aria-label={t('block.modelParts')}>
         {d.parts.map((p, i) => (
-          <span key={p.node} className="flex">
-            <Button data-part={p.node} className={`scroll-mb-2 rounded-e-none [&.part-on]:ring-2 [&.part-on]:ring-ring ${hidden.includes(i) ? 'text-ink-2 line-through' : ''}`} variant={picked === i ? 'default' : 'outline'} size="sm" aria-pressed={picked === i} onClick={() => pick(picked === i ? null : i)}>
+          <span key={p.node} className="flex max-w-full">
+            <Button data-part={p.node} className={`h-auto min-h-9 min-w-0 shrink scroll-mb-2 rounded-e-none py-1.5 text-start wrap-anywhere whitespace-normal [&.part-on]:ring-2 [&.part-on]:ring-ring ${hidden.includes(i) ? 'text-ink-2 line-through' : ''}`} variant={picked === i ? 'default' : 'outline'} size="sm" aria-pressed={picked === i} onClick={() => pick(picked === i ? null : i)}>
               {p.label}
             </Button>
-            <Button className="-ms-px rounded-s-none" variant="outline" size="icon-sm" aria-pressed={hidden.includes(i)} aria-label={t('block.modelHide', { part: p.label })} title={t('block.modelHide', { part: p.label })} onClick={() => hide(i)}>
+            <Button className="-ms-px h-auto rounded-s-none" variant="outline" size="icon-sm" aria-pressed={hidden.includes(i)} aria-label={t('block.modelHide', { part: p.label })} title={t('block.modelHide', { part: p.label })} onClick={() => hide(i)}>
               {hidden.includes(i) ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
             </Button>
           </span>
         ))}
       </div>
-      <div className="grid grid-cols-[minmax(8rem,auto)_1fr] items-center gap-x-3 print:hidden">
+      <div className="grid grid-cols-[minmax(8rem,auto)_minmax(8rem,1fr)] items-center gap-x-3 print:hidden">
         <label htmlFor={`${props.id}-spread`}>{t('block.modelExplode')}</label>
         <input id={`${props.id}-spread`} className="h-11 min-w-0 accent-primary" type="range" min={0} max={1} step={0.05} value={spread} onChange={(e) => slide(setSpread, e.target.value)} />
         <label htmlFor={`${props.id}-cut`}>{t('block.modelCut')}</label>
-        <div className="flex items-center gap-2">
-          <input id={`${props.id}-cut`} className="h-11 min-w-0 flex-1 accent-primary" type="range" min={0} max={0.95} step={0.05} value={cut} onChange={(e) => slide(setCut, e.target.value)} />
-          {(['x', 'y', 'z'] as const).map((a) => (
-            <Button key={a} variant={axis === a ? 'default' : 'outline'} size="sm" aria-pressed={axis === a} aria-label={t('block.modelAxis', { axis: a })} onClick={() => (touch(), setAxis(a))}>
-              {a}
-            </Button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <input id={`${props.id}-cut`} className="h-11 min-w-32 flex-1 accent-primary" type="range" min={0} max={0.95} step={0.05} value={cut} onChange={(e) => slide(setCut, e.target.value)} />
+          <div className="flex gap-2">
+            {(['x', 'y', 'z'] as const).map((a) => (
+              <Button key={a} variant={axis === a ? 'default' : 'outline'} size="sm" aria-pressed={axis === a} aria-label={t('block.modelAxis', { axis: a })} onClick={() => (touch(), setAxis(a))}>
+                {a}
+              </Button>
+            ))}
+          </div>
         </div>
       </div>
       {props.onAsk && (
