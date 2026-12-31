@@ -3,8 +3,21 @@ import type * as Three from 'three'
 export type Part = { node: string; label: string }
 export type Axis = 'x' | 'y' | 'z'
 
+/** What a view outside the page borrows from the scene while it lasts; the page does not draw meanwhile. */
+export type Room = {
+  three: typeof Three
+  renderer: Three.WebGLRenderer
+  scene: Three.Scene
+  sun: Three.DirectionalLight
+  camera: Three.PerspectiveCamera
+  model: Three.Object3D
+  plane: Three.Plane
+  redraw: () => void
+}
+
 /** The loaded scene, changed only through these; built once per file. */
 export type Stage = {
+  room: Room
   paint: (picked: number | null, hidden: number[]) => void
   pose: (spread: number, cut: number, axis: Axis) => void
 }
@@ -97,10 +110,12 @@ export async function build(canvas: HTMLCanvasElement, url: string, parts: Part[
   })
 
   const render = () => {
+    if (signal.aborted || renderer.xr.isPresenting) return
     sun.position.copy(camera.position)
     renderer.render(scene, camera)
   }
   const resize = () => {
+    if (signal.aborted || renderer.xr.isPresenting) return
     const { clientWidth: w, clientHeight: h } = canvas
     renderer.setPixelRatio(window.devicePixelRatio)
     renderer.setSize(w, h, false)
@@ -152,5 +167,6 @@ export async function build(canvas: HTMLCanvasElement, url: string, parts: Part[
     canvas.removeEventListener('pointerup', pick)
     renderer.dispose()
   }
-  return { stage: { paint, pose } satisfies Stage, dispose }
+  const room = { three, renderer, scene, sun, camera, model: gltf.scene, plane, redraw: resize }
+  return { stage: { paint, pose, room } satisfies Stage, dispose }
 }
