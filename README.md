@@ -20,4 +20,4 @@ Open <http://127.0.0.1:8321> and start a course. `WISE_SCHOLAR_AGENT=opencode ma
 
 ## License
 
-Wise Scholar is licensed under the [GNU AGPL-3.0-only](LICENSE). The optional wise-board engine binary is not part of Wise Scholar: it is proprietary software under its own EULA, Wise Scholar runs it only as a subprocess, and everything works without it.
+Wise Scholar is licensed under the [GNU AGPL-3.0-only](LICENSE), with the copyright and the wise-board exception in [NOTICE](NOTICE). The optional wise-board engine binary is not part of Wise Scholar: it is proprietary software under its own EULA, Wise Scholar runs it only as a subprocess, and everything works without it.
