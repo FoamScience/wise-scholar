@@ -1,25 +1,3 @@
-Wise Scholar
-Copyright (C) 2026 Elwardi
-
-Wise Scholar is free software: you can redistribute it and/or modify it under
-the terms of the GNU Affero General Public License as published by the Free
-Software Foundation, version 3 (AGPL-3.0-only). The full licence text follows
-below.
-
-This includes the board player and the ink document schema that live in this
-repository.
-
-wise-board carve-out
-
-The wise-board engine binary is not part of Wise Scholar and is not covered by
-this licence. It is separate, proprietary software distributed under its own
-end-user licence agreement (EULA). Wise Scholar talks to it only as a separate
-program run as a subprocess, and works fully without it. Nothing in this
-licence grants any right to the wise-board binary or its source, and the
-AGPL-3.0 does not extend to it.
-
---------------------------------------------------------------------------------
-
                     GNU AFFERO GENERAL PUBLIC LICENSE
                        Version 3, 19 November 2007
 
